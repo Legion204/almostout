@@ -1,0 +1,5 @@
+/vendor/
+/node_modules/
+/tests/wp-tests-config-local.php
+.phpunit.result.cache
+/build/

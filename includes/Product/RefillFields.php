@@ -1,0 +1,152 @@
+<?php
+/**
+ * "Refill days per unit" fields on products and variations.
+ *
+ * @package AlmostOut
+ */
+
+namespace AlmostOut\Product;
+
+use AlmostOut\Domain\RefillDays;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Admin product fields, stored through WooCommerce CRUD.
+ */
+final class RefillFields {
+
+	const META_KEY = '_almostout_refill_days';
+
+	/**
+	 * Register hooks.
+	 */
+	public function register() {
+		add_action( 'woocommerce_product_options_general_product_data', array( $this, 'render_product_field' ) );
+		add_action( 'woocommerce_admin_process_product_object', array( $this, 'save_product' ) );
+		add_action( 'woocommerce_variation_options_pricing', array( $this, 'render_variation_field' ), 20, 3 );
+		add_action( 'woocommerce_admin_process_variation_object', array( $this, 'save_variation' ), 10, 2 );
+	}
+
+	/**
+	 * Effective refill days for a product or variation (0 = off).
+	 *
+	 * @param \WC_Product|int $product Product, variation or ID.
+	 * @return int
+	 */
+	public static function for_product( $product ) {
+		$product = $product instanceof \WC_Product ? $product : wc_get_product( $product );
+		if ( ! $product ) {
+			return 0;
+		}
+		$own = $product->get_meta( self::META_KEY, true );
+		if ( $product->is_type( 'variation' ) ) {
+			$parent = wc_get_product( $product->get_parent_id() );
+			return RefillDays::resolve( $own, $parent ? $parent->get_meta( self::META_KEY, true ) : null );
+		}
+		return RefillDays::resolve( $own );
+	}
+
+	/**
+	 * Field on the General tab.
+	 */
+	public function render_product_field() {
+		global $product_object;
+		$value = $product_object instanceof \WC_Product ? $product_object->get_meta( self::META_KEY, true ) : '';
+
+		echo '<div class="options_group almostout-refill">';
+		woocommerce_wp_text_input(
+			array(
+				'id'                => 'almostout_refill_days',
+				'value'             => RefillDays::parse( $value ),
+				'label'             => __( 'Refill days per unit', 'almostout' ),
+				'placeholder'       => __( 'Off', 'almostout' ),
+				'desc_tip'          => true,
+				'description'       => __( 'AlmostOut: roughly how many days one unit lasts the customer (for example 30 for a monthly jar). Used to remind the customer before they run out. This is not about your stock. Leave blank or 0 to turn reminders off. For variable products this is the default for all variations.', 'almostout' ),
+				'type'              => 'number',
+				'custom_attributes' => array(
+					'min'  => '0',
+					'max'  => '3650',
+					'step' => '1',
+				),
+			)
+		);
+		echo '</div>';
+	}
+
+	/**
+	 * Save the product field. WooCommerce has already verified the product meta box nonce.
+	 *
+	 * @param \WC_Product $product Product.
+	 */
+	public function save_product( $product ) {
+		if ( ! current_user_can( 'edit_post', $product->get_id() ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by WooCommerce (woocommerce_meta_nonce) before this hook.
+		$raw = isset( $_POST['almostout_refill_days'] ) ? sanitize_text_field( wp_unslash( $_POST['almostout_refill_days'] ) ) : '';
+		$this->apply( $product, RefillDays::parse( $raw ), false );
+	}
+
+	/**
+	 * Field inside each variation's pricing area.
+	 *
+	 * @param int      $loop           Variation index.
+	 * @param array    $variation_data Variation data.
+	 * @param \WP_Post $variation      Variation post.
+	 */
+	public function render_variation_field( $loop, $variation_data, $variation ) {
+		$product = wc_get_product( $variation->ID );
+		$value   = $product ? RefillDays::parse( $product->get_meta( self::META_KEY, true ) ) : '';
+
+		woocommerce_wp_text_input(
+			array(
+				'id'                => 'almostout_refill_days_' . $loop,
+				'name'              => 'almostout_refill_days[' . $loop . ']',
+				'value'             => $value,
+				'label'             => __( 'Refill days per unit', 'almostout' ),
+				'placeholder'       => __( 'Same as parent', 'almostout' ),
+				'desc_tip'          => true,
+				'description'       => __( 'AlmostOut: how many days one unit of this variation lasts the customer. Blank uses the parent product value; 0 turns reminders off for this variation.', 'almostout' ),
+				'type'              => 'number',
+				'wrapper_class'     => 'form-row form-row-full',
+				'custom_attributes' => array(
+					'min'  => '0',
+					'max'  => '3650',
+					'step' => '1',
+				),
+			)
+		);
+	}
+
+	/**
+	 * Save a variation field. WooCommerce has already verified the save-variations nonce.
+	 *
+	 * @param \WC_Product_Variation $variation Variation.
+	 * @param int                   $i         Index.
+	 */
+	public function save_variation( $variation, $i ) {
+		if ( ! current_user_can( 'edit_post', $variation->get_parent_id() ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by WooCommerce (save-variations) before this hook.
+		$raw = isset( $_POST['almostout_refill_days'][ $i ] ) ? sanitize_text_field( wp_unslash( $_POST['almostout_refill_days'][ $i ] ) ) : '';
+		$this->apply( $variation, RefillDays::parse( $raw ), true );
+	}
+
+	/**
+	 * Store or remove the meta. Products: blank and 0 both mean off and are removed.
+	 * Variations: blank (inherit) is removed, 0 is kept as an explicit "off".
+	 *
+	 * @param \WC_Product $product     Product.
+	 * @param string|int  $value       Parsed value.
+	 * @param bool        $is_variation Whether this is a variation.
+	 */
+	private function apply( $product, $value, $is_variation ) {
+		if ( '' === $value || ( ! $is_variation && 0 === $value ) ) {
+			$product->delete_meta_data( self::META_KEY );
+		} else {
+			$product->update_meta_data( self::META_KEY, (int) $value );
+		}
+	}
+}

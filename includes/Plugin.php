@@ -1,0 +1,67 @@
+<?php
+/**
+ * Main plugin wiring.
+ *
+ * @package AlmostOut
+ */
+
+namespace AlmostOut;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Boots services once WooCommerce is available.
+ */
+final class Plugin {
+
+	/**
+	 * Whether boot() already ran.
+	 *
+	 * @var bool
+	 */
+	private static $booted = false;
+
+	/**
+	 * Entry point on plugins_loaded.
+	 */
+	public static function boot() {
+		if ( self::$booted ) {
+			return;
+		}
+		self::$booted = true;
+
+		if ( ! self::woocommerce_active() ) {
+			add_action( 'admin_notices', array( __CLASS__, 'missing_woocommerce_notice' ) );
+			return;
+		}
+
+		Install::maybe_upgrade();
+
+		( new Product\RefillFields() )->register();
+
+		if ( is_admin() ) {
+			( new Admin\Menu() )->register();
+		}
+	}
+
+	/**
+	 * Whether WooCommerce is loaded.
+	 *
+	 * @return bool
+	 */
+	public static function woocommerce_active() {
+		return class_exists( 'WooCommerce' ) && function_exists( 'WC' );
+	}
+
+	/**
+	 * Admin notice shown when WooCommerce is not active.
+	 */
+	public static function missing_woocommerce_notice() {
+		if ( ! current_user_can( 'activate_plugins' ) ) {
+			return;
+		}
+		echo '<div class="notice notice-warning"><p>';
+		esc_html_e( 'AlmostOut – Reorder Reminders needs WooCommerce to be installed and active. Reminders are paused until WooCommerce is active again.', 'almostout' );
+		echo '</p></div>';
+	}
+}
