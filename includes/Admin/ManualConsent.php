@@ -1,0 +1,184 @@
+<?php
+/**
+ * Record consent manually for one customer (for example, the customer agreed by phone or in the shop).
+ *
+ * @package AlmostOut
+ */
+
+namespace AlmostOut\Admin;
+
+use AlmostOut\Domain\ContactStatus;
+use AlmostOut\Repository\Contacts;
+use AlmostOut\Scheduler;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * One customer at a time, with the date and a note on how consent was given.
+ * Recording consent never emails items that are already overdue.
+ */
+final class ManualConsent {
+
+	const ACTION = 'almostout_manual_consent';
+
+	/**
+	 * Register hooks.
+	 */
+	public function register() {
+		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle_request' ) );
+	}
+
+	/**
+	 * URL of the form for a contact.
+	 *
+	 * @param int $contact_id Contact ID.
+	 * @return string
+	 */
+	public static function form_url( $contact_id ) {
+		return add_query_arg(
+			array(
+				'page'    => DuePage::SLUG,
+				'action'  => 'consent',
+				'contact' => (int) $contact_id,
+			),
+			admin_url( 'admin.php' )
+		);
+	}
+
+	/**
+	 * Validate and record consent.
+	 *
+	 * @param int    $contact_id Contact ID.
+	 * @param string $date       Date the customer agreed, Y-m-d in the store timezone.
+	 * @param string $note       How consent was given.
+	 * @param bool   $confirmed  The owner confirmed the customer agreed.
+	 * @param int    $user_id    Admin user recording it.
+	 * @return true|\WP_Error
+	 */
+	public static function record( $contact_id, $date, $note, $confirmed, $user_id = 0 ) {
+		$contacts = new Contacts();
+		$contact  = $contacts->find( (int) $contact_id );
+		if ( ! $contact ) {
+			return new \WP_Error( 'almostout_contact', __( 'Customer not found.', 'almostout' ) );
+		}
+		if ( ! $confirmed ) {
+			return new \WP_Error( 'almostout_confirm', __( 'Please confirm that the customer agreed to receive reminders.', 'almostout' ) );
+		}
+		$note = trim( sanitize_textarea_field( (string) $note ) );
+		if ( '' === $note ) {
+			return new \WP_Error( 'almostout_note', __( 'Please describe how the customer agreed, for example "Agreed by phone".', 'almostout' ) );
+		}
+
+		$tz  = wp_timezone();
+		$day = \DateTimeImmutable::createFromFormat( '!Y-m-d', (string) $date, $tz );
+		if ( ! $day || $day->format( 'Y-m-d' ) !== $date ) {
+			return new \WP_Error( 'almostout_date', __( 'Please enter a valid date.', 'almostout' ) );
+		}
+		$now   = new \DateTimeImmutable( 'now', $tz );
+		$today = $now->format( 'Y-m-d' );
+		if ( $date > $today ) {
+			return new \WP_Error( 'almostout_date', __( 'The date cannot be in the future.', 'almostout' ) );
+		}
+		// Today: the current time. An earlier day: the start of that day in the store timezone.
+		$at  = $date === $today ? $now : $day;
+		$utc = $at->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+
+		if ( ! empty( $contact->unsubscribed_at ) && strtotime( $utc . ' UTC' ) <= strtotime( $contact->unsubscribed_at . ' UTC' ) ) {
+			return new \WP_Error(
+				'almostout_unsubscribed',
+				sprintf(
+					/* translators: %s: date the customer unsubscribed */
+					__( 'This customer unsubscribed on %s. Consent can only be recorded if they agreed again after that.', 'almostout' ),
+					wp_date( get_option( 'date_format' ), strtotime( $contact->unsubscribed_at . ' UTC' ) )
+				)
+			);
+		}
+
+		$user = $user_id ? get_userdata( (int) $user_id ) : null;
+		$text = $user
+			/* translators: %s: admin user name */
+			? sprintf( __( 'Recorded manually by %s', 'almostout' ), $user->user_login )
+			: __( 'Recorded manually', 'almostout' );
+
+		if ( ! $contacts->record_consent( (int) $contact->id, 'manual', $text, $utc, substr( $note, 0, 500 ) ) ) {
+			return new \WP_Error( 'almostout_save', __( 'Could not save. Please try again.', 'almostout' ) );
+		}
+		// Only reminders that are not yet due get scheduled; scanned and overdue ones never email.
+		Scheduler::instance()->schedule_contact( (int) $contact->id );
+		return true;
+	}
+
+	/**
+	 * Render the form.
+	 *
+	 * @param int $contact_id Contact ID.
+	 */
+	public static function render( $contact_id ) {
+		$contact = ( new Contacts() )->find( (int) $contact_id );
+		echo '<div class="wrap almostout"><h1>' . esc_html__( 'Record consent', 'almostout' ) . '</h1>';
+		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ) . '">&larr; ' . esc_html__( 'Back to Due for refill', 'almostout' ) . '</a></p>';
+		if ( ! $contact ) {
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'Customer not found.', 'almostout' ) . '</p></div></div>';
+			return;
+		}
+		$name = trim( $contact->first_name . ' ' . $contact->last_name );
+		?>
+		<p class="description"><?php esc_html_e( 'Only record consent if this customer told you they want refill reminders, for example by phone, in person or in a message. Reminders that are already due are never emailed because of this; future reminders will be.', 'almostout' ); ?></p>
+		<table class="form-table" role="presentation">
+			<tr><th scope="row"><?php esc_html_e( 'Customer', 'almostout' ); ?></th><td><?php echo esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ); ?></td></tr>
+			<tr><th scope="row"><?php esc_html_e( 'Email', 'almostout' ); ?></th><td><?php echo esc_html( ContactStatus::has_email( $contact ) ? $contact->email : __( 'No email', 'almostout' ) ); ?></td></tr>
+			<tr><th scope="row"><?php esc_html_e( 'Phone', 'almostout' ); ?></th><td><?php echo esc_html( $contact->phone ? $contact->phone : '—' ); ?></td></tr>
+			<tr><th scope="row"><?php esc_html_e( 'Current status', 'almostout' ); ?></th><td><?php echo esc_html( DueTable::consent_text( $contact ) ); ?></td></tr>
+		</table>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
+			<input type="hidden" name="contact" value="<?php echo (int) $contact->id; ?>">
+			<?php wp_nonce_field( self::ACTION . '_' . (int) $contact->id ); ?>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="almostout-consent-date"><?php esc_html_e( 'Date the customer agreed', 'almostout' ); ?></label></th>
+					<td><input type="date" id="almostout-consent-date" name="consent_date" required max="<?php echo esc_attr( wp_date( 'Y-m-d' ) ); ?>" value="<?php echo esc_attr( wp_date( 'Y-m-d' ) ); ?>"></td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="almostout-consent-note"><?php esc_html_e( 'How they agreed', 'almostout' ); ?></label></th>
+					<td><textarea id="almostout-consent-note" name="consent_note" rows="3" class="large-text" maxlength="500" required placeholder="<?php esc_attr_e( 'For example: Agreed by phone when I called about their order.', 'almostout' ); ?>"></textarea></td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Confirmation', 'almostout' ); ?></th>
+					<td><label><input type="checkbox" name="consent_confirm" value="1" required> <?php esc_html_e( 'This customer agreed to receive refill reminders.', 'almostout' ); ?></label></td>
+				</tr>
+			</table>
+			<?php submit_button( __( 'Record consent', 'almostout' ) ); ?>
+		</form>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Admin-post handler.
+	 */
+	public function handle_request() {
+		$contact_id = isset( $_POST['contact'] ) ? absint( $_POST['contact'] ) : 0;
+		if ( ! current_user_can( Menu::CAPABILITY ) ) {
+			wp_die( esc_html__( 'You do not have permission to do this.', 'almostout' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( self::ACTION . '_' . $contact_id );
+
+		$result = self::record(
+			$contact_id,
+			isset( $_POST['consent_date'] ) ? sanitize_text_field( wp_unslash( $_POST['consent_date'] ) ) : '',
+			isset( $_POST['consent_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['consent_note'] ) ) : '',
+			! empty( $_POST['consent_confirm'] ),
+			get_current_user_id()
+		);
+
+		if ( is_wp_error( $result ) ) {
+			DuePage::flash( 'error', $result->get_error_message() );
+			wp_safe_redirect( self::form_url( $contact_id ) );
+			exit;
+		}
+		DuePage::flash( 'success', __( 'Consent recorded.', 'almostout' ) );
+		wp_safe_redirect( admin_url( 'admin.php?page=' . DuePage::SLUG ) );
+		exit;
+	}
+}

@@ -25,10 +25,18 @@ final class Menu {
 	private $settings;
 
 	/**
+	 * Due for refill page instance.
+	 *
+	 * @var DuePage
+	 */
+	private $due;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
 		$this->settings = new SettingsPage();
+		$this->due      = new DuePage();
 	}
 
 	/**
@@ -38,6 +46,7 @@ final class Menu {
 		add_action( 'admin_menu', array( $this, 'add_pages' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 		$this->settings->register();
+		$this->due->register();
 		( new TestEmail() )->register();
 	}
 
@@ -55,7 +64,7 @@ final class Menu {
 			56
 		);
 		add_submenu_page( self::SLUG, __( 'Dashboard', 'almostout' ), __( 'Dashboard', 'almostout' ), self::CAPABILITY, self::SLUG, array( $this, 'render_dashboard' ) );
-		add_submenu_page( self::SLUG, __( 'Due for refill', 'almostout' ), __( 'Due for refill', 'almostout' ), self::CAPABILITY, self::SLUG . '-due', array( $this, 'render_due' ) );
+		add_submenu_page( self::SLUG, __( 'Due for refill', 'almostout' ), __( 'Due for refill', 'almostout' ), self::CAPABILITY, DuePage::SLUG, array( $this->due, 'render' ) );
 		add_submenu_page( self::SLUG, __( 'AlmostOut settings', 'almostout' ), __( 'Settings', 'almostout' ), self::CAPABILITY, SettingsPage::SLUG, array( $this->settings, 'render' ) );
 	}
 
@@ -94,18 +103,6 @@ final class Menu {
 		}
 		echo '<div class="wrap almostout"><h1>' . esc_html__( 'AlmostOut – Reorder Reminders', 'almostout' ) . '</h1>';
 		echo '<p>' . esc_html__( 'Reminds your past customers shortly before they run out of what they bought from you, so they reorder from you instead of you paying for retargeting ads.', 'almostout' ) . '</p>';
-		echo '</div>';
-	}
-
-	/**
-	 * Due for refill placeholder (built in stage D).
-	 */
-	public function render_due() {
-		if ( ! current_user_can( self::CAPABILITY ) ) {
-			wp_die( esc_html__( 'You do not have permission to view this page.', 'almostout' ) );
-		}
-		echo '<div class="wrap almostout"><h1>' . esc_html__( 'Due for refill', 'almostout' ) . '</h1>';
-		echo '<p>' . esc_html__( 'Customers who are almost out of a product they bought from you will appear here.', 'almostout' ) . '</p>';
 		echo '</div>';
 	}
 }

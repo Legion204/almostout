@@ -168,6 +168,38 @@ final class Scheduler {
 	}
 
 	/**
+	 * Past-order scan: like process_order, but the items are marked as scanned (never
+	 * emailed automatically) and consent is not taken from the old order.
+	 *
+	 * @param \WC_Order $order Order.
+	 * @return int|false Items created, or false when the contact is busy.
+	 */
+	public function scan_order( $order ) {
+		if ( ! $order instanceof \WC_Order || 'shop_order' !== $order->get_type() ) {
+			return 0;
+		}
+		$status = $order->get_status();
+		if ( ! in_array( $status, array( 'processing', 'completed' ), true ) ) {
+			return 0;
+		}
+		$contact_id = $this->contacts->resolve( Consent::contact_data( $order ) );
+		if ( ! $contact_id ) {
+			return 0;
+		}
+		try {
+			return Lock::with(
+				$contact_id,
+				function () use ( $order, $contact_id, $status ) {
+					$this->close_repurchased( $order, $contact_id );
+					return 'completed' === $status ? $this->create_items( $order, $contact_id, 'scan' ) : 0;
+				}
+			);
+		} catch ( \RuntimeException $e ) {
+			return false;
+		}
+	}
+
+	/**
 	 * Close open items of this contact for products in this order, from earlier orders.
 	 * Only those items close; the rest of a combined reminder stays.
 	 *
@@ -226,11 +258,8 @@ final class Scheduler {
 			$due = DueDate::calculate( $completed, $days, $qty, $this->tz() );
 			$due = $due->format( 'Y-m-d H:i:s' );
 
-			$future   = strtotime( $due . ' UTC' ) > time();
-			$reminder = $this->reminders->find_group( $contact_id, $due, (int) Settings::get( 'group_window_days' ), $future );
-			if ( $reminder && 'scan' === $source && 'scan' !== $reminder->source ) {
-				$reminder = null;
-			}
+			$future      = strtotime( $due . ' UTC' ) > time();
+			$reminder    = $this->reminders->find_group( $contact_id, $due, (int) Settings::get( 'group_window_days' ), $future, $source );
 			$reminder_id = $reminder ? (int) $reminder->id : $this->reminders->create( $contact_id, $due, $source );
 
 			$new = $this->reminders->add_item(
@@ -286,6 +315,9 @@ final class Scheduler {
 		$reminder = $this->reminders->find( $reminder_id );
 		if ( ! $reminder || 'open' !== $reminder->status || ! in_array( $reminder->reminder_state, array( Reminders::STATE_NONE, Reminders::STATE_SCHEDULED ), true ) ) {
 			return false;
+		}
+		if ( 'live' !== $reminder->source ) {
+			return false; // Reminders found by the past-order scan are never emailed automatically.
 		}
 		$contact = $this->contacts->find( (int) $reminder->contact_id );
 		$at      = null;

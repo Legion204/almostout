@@ -113,9 +113,10 @@ final class Reminders {
 	 * @param string $due         Item due date (UTC Y-m-d H:i:s).
 	 * @param int    $window_days Window in days.
 	 * @param bool   $future_only Only match reminders that are not yet due.
+	 * @param string $source      live|scan: live and scanned items never share a reminder.
 	 * @return object|null
 	 */
-	public function find_group( $contact_id, $due, $window_days, $future_only ) {
+	public function find_group( $contact_id, $due, $window_days, $future_only, $source = 'live' ) {
 		global $wpdb;
 		$window = max( 0, (int) $window_days ) * DAY_IN_SECONDS;
 		$min    = gmdate( 'Y-m-d H:i:s', strtotime( $due . ' UTC' ) - $window );
@@ -125,11 +126,12 @@ final class Reminders {
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
 				"SELECT * FROM %i
-				WHERE contact_id = %d AND status = 'open' AND reminder_state IN ('none','scheduled')
+				WHERE contact_id = %d AND source = %s AND status = 'open' AND reminder_state IN ('none','scheduled')
 					AND due_at BETWEEN %s AND %s AND due_at > %s
 				ORDER BY ABS(TIMESTAMPDIFF(SECOND, due_at, %s)) ASC, id ASC LIMIT 1",
 				$this->t( 'reminders' ),
 				$contact_id,
+				'scan' === $source ? 'scan' : 'live',
 				$min,
 				$max,
 				$floor,
