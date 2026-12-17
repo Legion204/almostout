@@ -1,0 +1,453 @@
+<?php
+/**
+ * Reminders and reminder items repository.
+ *
+ * @package AlmostOut
+ */
+
+namespace AlmostOut\Repository;
+
+use AlmostOut\Install;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * A reminder is one refill cycle (one email) holding one or more items.
+ *
+ * Reminder status: open | closed.
+ * Send states (reminder_state / followup_state):
+ *   none -> scheduled -> claimed -> sent
+ *                             \-> needs_review (interrupted or failed; never resent automatically)
+ *   skipped (checks failed at send time), cancelled (nothing left to remind about).
+ * Item status: open | reordered | cancelled.
+ */
+final class Reminders {
+
+	const STATE_NONE         = 'none';
+	const STATE_SCHEDULED    = 'scheduled';
+	const STATE_CLAIMED      = 'claimed';
+	const STATE_SENT         = 'sent';
+	const STATE_NEEDS_REVIEW = 'needs_review';
+	const STATE_SKIPPED      = 'skipped';
+	const STATE_CANCELLED    = 'cancelled';
+
+	/**
+	 * Table helper.
+	 *
+	 * @param string $suffix Suffix.
+	 * @return string
+	 */
+	private function t( $suffix ) {
+		return Install::table( $suffix );
+	}
+
+	/**
+	 * Current UTC time as MySQL datetime.
+	 *
+	 * @return string
+	 */
+	private function now() {
+		return current_time( 'mysql', true );
+	}
+
+	/**
+	 * Get a reminder.
+	 *
+	 * @param int $id ID.
+	 * @return object|null
+	 */
+	public function find( $id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $this->t( 'reminders' ), $id ) );
+		return $row ? $row : null;
+	}
+
+	/**
+	 * Items of a reminder.
+	 *
+	 * @param int         $reminder_id Reminder ID.
+	 * @param string|null $status      Filter by status.
+	 * @return object[]
+	 */
+	public function items( $reminder_id, $status = null ) {
+		global $wpdb;
+		if ( null === $status ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+			return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE reminder_id = %d ORDER BY id', $this->t( 'reminder_items' ), $reminder_id ) );
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE reminder_id = %d AND status = %s ORDER BY id', $this->t( 'reminder_items' ), $reminder_id, $status ) );
+	}
+
+	/**
+	 * Items created from an order.
+	 *
+	 * @param int $order_id Order ID.
+	 * @return object[]
+	 */
+	public function items_for_order( $order_id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE order_id = %d ORDER BY id', $this->t( 'reminder_items' ), $order_id ) );
+	}
+
+	/**
+	 * Find an item by order item ID.
+	 *
+	 * @param int $order_item_id Order item ID.
+	 * @return object|null
+	 */
+	public function find_item_by_order_item( $order_item_id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE order_item_id = %d', $this->t( 'reminder_items' ), $order_item_id ) );
+		return $row ? $row : null;
+	}
+
+	/**
+	 * Find an unsent, open reminder for the contact whose due date is within the window.
+	 * Never returns a reminder that is claimed or sent (items are never added to those).
+	 *
+	 * @param int    $contact_id  Contact ID.
+	 * @param string $due         Item due date (UTC Y-m-d H:i:s).
+	 * @param int    $window_days Window in days.
+	 * @param bool   $future_only Only match reminders that are not yet due.
+	 * @return object|null
+	 */
+	public function find_group( $contact_id, $due, $window_days, $future_only ) {
+		global $wpdb;
+		$window = max( 0, (int) $window_days ) * DAY_IN_SECONDS;
+		$min    = gmdate( 'Y-m-d H:i:s', strtotime( $due . ' UTC' ) - $window );
+		$max    = gmdate( 'Y-m-d H:i:s', strtotime( $due . ' UTC' ) + $window );
+		$floor  = $future_only ? $this->now() : '1970-01-01 00:00:00';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT * FROM %i
+				WHERE contact_id = %d AND status = 'open' AND reminder_state IN ('none','scheduled')
+					AND due_at BETWEEN %s AND %s AND due_at > %s
+				ORDER BY ABS(TIMESTAMPDIFF(SECOND, due_at, %s)) ASC, id ASC LIMIT 1",
+				$this->t( 'reminders' ),
+				$contact_id,
+				$min,
+				$max,
+				$floor,
+				$due
+			)
+		);
+		return $row ? $row : null;
+	}
+
+	/**
+	 * Create a reminder.
+	 *
+	 * @param int    $contact_id Contact ID.
+	 * @param string $due        Due date (UTC).
+	 * @param string $source     live|scan.
+	 * @return int
+	 */
+	public function create( $contact_id, $due, $source = 'live' ) {
+		global $wpdb;
+		$now = $this->now();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Custom table.
+		$wpdb->insert(
+			$this->t( 'reminders' ),
+			array(
+				'contact_id'     => (int) $contact_id,
+				'status'         => 'open',
+				'source'         => 'scan' === $source ? 'scan' : 'live',
+				'due_at'         => $due,
+				'reminder_state' => self::STATE_NONE,
+				'followup_state' => self::STATE_NONE,
+				'created_at'     => $now,
+				'updated_at'     => $now,
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * Add an item. Returns 0 if the order item is already tracked (duplicate prevention).
+	 *
+	 * @param array $data Item data.
+	 * @return int
+	 */
+	public function add_item( array $data ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$result = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT IGNORE INTO %i (reminder_id, contact_id, order_id, order_item_id, product_id, variation_id, quantity, order_created_at, due_at, status, created_at)
+				VALUES (%d, %d, %d, %d, %d, %d, %d, %s, %s, 'open', %s)",
+				$this->t( 'reminder_items' ),
+				$data['reminder_id'],
+				$data['contact_id'],
+				$data['order_id'],
+				$data['order_item_id'],
+				$data['product_id'],
+				$data['variation_id'],
+				max( 1, (int) $data['quantity'] ),
+				$data['order_created_at'],
+				$data['due_at'],
+				$this->now()
+			)
+		);
+		return 1 === $result ? (int) $wpdb->insert_id : 0;
+	}
+
+	/**
+	 * Update reminder columns.
+	 *
+	 * @param int   $id     Reminder ID.
+	 * @param array $fields Columns.
+	 * @return bool
+	 */
+	public function update( $id, array $fields ) {
+		global $wpdb;
+		$fields['updated_at'] = $this->now();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		return false !== $wpdb->update( $this->t( 'reminders' ), $fields, array( 'id' => (int) $id ) );
+	}
+
+	/**
+	 * Atomically move a send state from one value to another. Only one caller can win.
+	 *
+	 * @param int    $id    Reminder ID.
+	 * @param string $kind  'reminder' or 'followup'.
+	 * @param string $from  Expected current state.
+	 * @param string $to    New state.
+	 * @param array  $extra Extra columns to set (column => value).
+	 * @return bool True if this call made the change.
+	 */
+	public function transition( $id, $kind, $from, $to, array $extra = array() ) {
+		global $wpdb;
+		$col = 'followup' === $kind ? 'followup_state' : 'reminder_state';
+		$set = array( $col => $to ) + $extra + array( 'updated_at' => $this->now() );
+
+		$sql_set = array();
+		$values  = array( $this->t( 'reminders' ) );
+		foreach ( $set as $column => $value ) {
+			if ( null === $value ) {
+				$sql_set[] = '`' . preg_replace( '/[^a-z_]/', '', $column ) . '` = NULL';
+				continue;
+			}
+			$sql_set[] = '`' . preg_replace( '/[^a-z_]/', '', $column ) . '` = %s';
+			$values[]  = $value;
+		}
+		$values[] = $id;
+		$values[] = $from;
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Column names are whitelisted characters; every value is a placeholder.
+		$result = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET ' . implode( ', ', $sql_set ) . " WHERE id = %d AND status = 'open' AND `$col` = %s", $values ) );
+		// phpcs:enable
+		return 1 === $result;
+	}
+
+	/**
+	 * Claim a scheduled reminder (or follow-up) for sending.
+	 *
+	 * @param int    $id   Reminder ID.
+	 * @param string $kind 'reminder' or 'followup'.
+	 * @return bool
+	 */
+	public function claim( $id, $kind = 'reminder' ) {
+		global $wpdb;
+		$prefix = 'followup' === $kind ? 'followup' : 'reminder';
+		$extra  = array( $prefix . '_claimed_at' => $this->now() );
+		if ( 'reminder' === $prefix ) {
+			$won = $this->transition( $id, 'reminder', self::STATE_SCHEDULED, self::STATE_CLAIMED, $extra );
+			if ( $won ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+				$wpdb->query( $wpdb->prepare( 'UPDATE %i SET reminder_attempts = reminder_attempts + 1 WHERE id = %d', $this->t( 'reminders' ), $id ) );
+			}
+			return $won;
+		}
+		return $this->transition( $id, 'followup', self::STATE_SCHEDULED, self::STATE_CLAIMED, $extra );
+	}
+
+	/**
+	 * Mark claims older than $minutes as needing review (the send was interrupted).
+	 *
+	 * @param int $minutes Age in minutes.
+	 * @return int[] Reminder IDs that were marked.
+	 */
+	public function mark_stale_claims( $minutes = 15 ) {
+		global $wpdb;
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - $minutes * MINUTE_IN_SECONDS );
+		$marked = array();
+		foreach ( array( 'reminder', 'followup' ) as $kind ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $kind is a fixed literal.
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE {$kind}_state = %s AND {$kind}_claimed_at < %s", $this->t( 'reminders' ), self::STATE_CLAIMED, $cutoff ) );
+			foreach ( $ids as $id ) {
+				if ( $this->transition_any_status( (int) $id, $kind, self::STATE_CLAIMED, self::STATE_NEEDS_REVIEW ) ) {
+					$marked[] = (int) $id;
+				}
+			}
+		}
+		return $marked;
+	}
+
+	/**
+	 * Finish a claimed send. Works even if the reminder was closed meanwhile, except that a
+	 * closed reminder is never put back to "scheduled".
+	 *
+	 * @param int    $id   Reminder ID.
+	 * @param string $kind 'reminder' or 'followup'.
+	 * @param string $to   New state.
+	 * @return bool
+	 */
+	public function transition_from_claimed( $id, $kind, $to ) {
+		if ( self::STATE_SCHEDULED === $to ) {
+			return $this->transition( $id, $kind, self::STATE_CLAIMED, $to );
+		}
+		return $this->transition_any_status( $id, $kind, self::STATE_CLAIMED, $to );
+	}
+
+	/**
+	 * Like transition() but also for closed reminders.
+	 *
+	 * @param int    $id   Reminder ID.
+	 * @param string $kind Kind.
+	 * @param string $from From.
+	 * @param string $to   To.
+	 * @return bool
+	 */
+	private function transition_any_status( $id, $kind, $from, $to ) {
+		global $wpdb;
+		$col = 'followup' === $kind ? 'followup_state' : 'reminder_state';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $col is a fixed literal.
+		return 1 === $wpdb->query( $wpdb->prepare( "UPDATE %i SET `$col` = %s, updated_at = %s WHERE id = %d AND `$col` = %s", $this->t( 'reminders' ), $to, $this->now(), $id, $from ) );
+	}
+
+	/**
+	 * Close one item.
+	 *
+	 * @param int      $item_id          Item ID.
+	 * @param string   $status           reordered|cancelled.
+	 * @param string   $reason           Reason.
+	 * @param int|null $reorder_order_id Order that replaced it.
+	 * @return bool True if it was open and is now closed.
+	 */
+	public function close_item( $item_id, $status, $reason, $reorder_order_id = null ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$result = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET status = %s, close_reason = %s, reorder_order_id = NULLIF(%d, 0), closed_at = %s WHERE id = %d AND status = 'open'",
+				$this->t( 'reminder_items' ),
+				'reordered' === $status ? 'reordered' : 'cancelled',
+				substr( (string) $reason, 0, 30 ),
+				(int) $reorder_order_id,
+				$this->now(),
+				$item_id
+			)
+		);
+		return 1 === $result;
+	}
+
+	/**
+	 * Update quantity and due date of an open item.
+	 *
+	 * @param int    $item_id  Item ID.
+	 * @param int    $quantity Quantity.
+	 * @param string $due      Due date.
+	 */
+	public function update_item_quantity( $item_id, $quantity, $due ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$wpdb->update(
+			$this->t( 'reminder_items' ),
+			array(
+				'quantity' => max( 1, (int) $quantity ),
+				'due_at'   => $due,
+			),
+			array(
+				'id'     => (int) $item_id,
+				'status' => 'open',
+			)
+		);
+	}
+
+	/**
+	 * Earliest due date of the reminder's open items, or null if none are open.
+	 *
+	 * @param int $reminder_id Reminder ID.
+	 * @return string|null
+	 */
+	public function earliest_open_due( $reminder_id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$due = $wpdb->get_var( $wpdb->prepare( "SELECT MIN(due_at) FROM %i WHERE reminder_id = %d AND status = 'open'", $this->t( 'reminder_items' ), $reminder_id ) );
+		return $due ? $due : null;
+	}
+
+	/**
+	 * Close the reminder if it has no open items left.
+	 *
+	 * @param int    $reminder_id Reminder ID.
+	 * @param string $reason      Close reason.
+	 * @return bool True if it was closed now.
+	 */
+	public function close_if_empty( $reminder_id, $reason ) {
+		global $wpdb;
+		if ( null !== $this->earliest_open_due( $reminder_id ) ) {
+			return false;
+		}
+		// Unsent / scheduled send states become cancelled; sent, claimed and needs_review are kept as history.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$result = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET status = 'closed', close_reason = %s, updated_at = %s,
+					reminder_state = IF(reminder_state IN ('none','scheduled'), 'cancelled', reminder_state),
+					followup_state = IF(followup_state IN ('none','scheduled'), 'cancelled', followup_state)
+				WHERE id = %d AND status = 'open'",
+				$this->t( 'reminders' ),
+				substr( (string) $reason, 0, 30 ),
+				$this->now(),
+				$reminder_id
+			)
+		);
+		return 1 === $result;
+	}
+
+	/**
+	 * Open items of a contact for given products, from orders placed before a date
+	 * (used to detect "bought again").
+	 *
+	 * @param int    $contact_id   Contact ID.
+	 * @param int[]  $product_ids  Parent product IDs.
+	 * @param string $before       UTC datetime; only items from orders created before this.
+	 * @param int    $exclude_order Order ID to exclude.
+	 * @return object[]
+	 */
+	public function open_items_for_products( $contact_id, array $product_ids, $before, $exclude_order ) {
+		global $wpdb;
+		$product_ids = array_values( array_filter( array_map( 'absint', $product_ids ) ) );
+		if ( ! $product_ids ) {
+			return array();
+		}
+		$in = implode( ',', array_fill( 0, count( $product_ids ), '%d' ) );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $in holds %d placeholders only.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM %i WHERE contact_id = %d AND status = 'open' AND product_id IN ($in) AND order_id <> %d AND order_created_at < %s",
+				array_merge( array( $this->t( 'reminder_items' ), $contact_id ), $product_ids, array( $exclude_order, $before ) )
+			)
+		);
+		// phpcs:enable
+		return $rows;
+	}
+
+	/**
+	 * Open reminders of a contact (for scheduling after consent is recorded).
+	 *
+	 * @param int $contact_id Contact ID.
+	 * @return object[]
+	 */
+	public function open_for_contact( $contact_id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE contact_id = %d AND status = 'open' ORDER BY due_at", $this->t( 'reminders' ), $contact_id ) );
+	}
+}

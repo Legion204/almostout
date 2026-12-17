@@ -151,6 +151,11 @@ final class SettingsPage {
 			<h1><?php esc_html_e( 'AlmostOut settings', 'almostout' ); ?></h1>
 			<p><?php esc_html_e( '"Almost out" means your customer is running low on a product they bought from you. It has nothing to do with your store stock.', 'almostout' ); ?></p>
 			<?php settings_errors(); ?>
+			<?php if ( get_option( \AlmostOut\Emails\ReminderEmail::HEADER_DROPPED_OPTION ) ) : ?>
+				<div class="notice notice-info"><p>
+					<?php esc_html_e( 'Your site sends email with PHP mail(), which cannot carry the one-click unsubscribe headers that Gmail and other mail apps use, so AlmostOut leaves them out. Every reminder still contains a working unsubscribe link. To add the headers, send email through SMTP (for example with an SMTP plugin).', 'almostout' ); ?>
+				</p></div>
+			<?php endif; ?>
 			<form method="post" action="options.php">
 				<?php settings_fields( self::GROUP ); ?>
 
@@ -251,6 +256,8 @@ final class SettingsPage {
 
 				<?php submit_button(); ?>
 			</form>
+			<hr />
+			<?php TestEmail::render_form(); ?>
 		</div>
 		<?php
 	}

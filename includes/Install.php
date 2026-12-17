@@ -17,7 +17,7 @@ final class Install {
 	/**
 	 * Current schema version. Bump when the schema changes and add an upgrade step.
 	 */
-	const DB_VERSION = '1';
+	const DB_VERSION = '2';
 
 	/**
 	 * Option that stores the installed schema version.
@@ -36,8 +36,9 @@ final class Install {
 	 * @return array<string, callable>
 	 */
 	private static function upgrade_steps() {
-		// Example for a future schema: version "2" mapped to a static upgrade_to_2 method.
-		return array();
+		return array(
+			'2' => array( __CLASS__, 'upgrade_to_2' ),
+		);
 	}
 
 	/**
@@ -84,6 +85,31 @@ final class Install {
 
 		if ( false === get_option( Settings::OPTION ) ) {
 			add_option( Settings::OPTION, Settings::defaults(), '', true );
+		}
+	}
+
+	/**
+	 * Version 2: backfill reminder_items.order_created_at (added by dbDelta) from the orders.
+	 */
+	public static function upgrade_to_2() {
+		global $wpdb;
+		$table = self::table( 'reminder_items' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table, one-off upgrade.
+		$order_ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT order_id FROM %i WHERE order_created_at IS NULL', $table ) );
+		foreach ( $order_ids as $order_id ) {
+			$order = function_exists( 'wc_get_order' ) ? wc_get_order( (int) $order_id ) : false;
+			if ( ! $order || ! $order->get_date_created() ) {
+				continue;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table, one-off upgrade.
+			$wpdb->query(
+				$wpdb->prepare(
+					'UPDATE %i SET order_created_at = %s WHERE order_id = %d AND order_created_at IS NULL',
+					$table,
+					gmdate( 'Y-m-d H:i:s', $order->get_date_created()->getTimestamp() ),
+					$order_id
+				)
+			);
 		}
 	}
 
@@ -144,6 +170,7 @@ CREATE TABLE {$p}reminders (
   followup_at datetime DEFAULT NULL,
   reminder_state varchar(20) NOT NULL DEFAULT 'none',
   reminder_claimed_at datetime DEFAULT NULL,
+  reminder_attempts smallint(5) unsigned NOT NULL DEFAULT 0,
   reminder_sent_at datetime DEFAULT NULL,
   followup_state varchar(20) NOT NULL DEFAULT 'none',
   followup_claimed_at datetime DEFAULT NULL,
@@ -167,6 +194,7 @@ CREATE TABLE {$p}reminder_items (
   product_id bigint(20) unsigned NOT NULL,
   variation_id bigint(20) unsigned NOT NULL DEFAULT 0,
   quantity int(10) unsigned NOT NULL DEFAULT 1,
+  order_created_at datetime DEFAULT NULL,
   due_at datetime NOT NULL,
   status varchar(20) NOT NULL DEFAULT 'open',
   close_reason varchar(30) DEFAULT NULL,

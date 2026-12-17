@@ -5,6 +5,9 @@
  *
  * Usage (from the WordPress root):
  *   wp eval-file wp-content/plugins/almostout/bin/sample-data.php create
+ *   wp eval-file wp-content/plugins/almostout/bin/sample-data.php process     # what happens when orders complete
+ *   wp eval-file wp-content/plugins/almostout/bin/sample-data.php reminders   # list reminders for sample orders
+ *   wp eval-file wp-content/plugins/almostout/bin/sample-data.php send-now [id|all]
  *   wp eval-file wp-content/plugins/almostout/bin/sample-data.php status
  *   wp eval-file wp-content/plugins/almostout/bin/sample-data.php remove
  *
@@ -584,6 +587,10 @@ function almostout_sample_create() {
 
 	// Never send emails (order confirmations etc.) while creating sample data.
 	add_filter( 'pre_wp_mail', '__return_false', 999 );
+	// Sample orders are history from before AlmostOut was set up: do not process them now.
+	// Use "process" (or the past-order scan) to pick them up.
+	remove_action( 'woocommerce_order_status_completed', array( \AlmostOut\Scheduler::instance(), 'enqueue_order' ) );
+	remove_action( 'woocommerce_order_status_processing', array( \AlmostOut\Scheduler::instance(), 'enqueue_order' ) );
 
 	$map = almostout_sample_create_products();
 	WP_CLI::log( sprintf( 'Created %d sample products/variations.', count( $map ) ) );
@@ -648,6 +655,19 @@ function almostout_sample_remove() {
 				}
 			}
 		}
+		// Contacts created for sample orders that had nothing to remind about are found by email / phone.
+		foreach ( $found['orders'] as $order_id ) {
+			$order = wc_get_order( $order_id );
+			if ( ! $order ) {
+				continue;
+			}
+			$contact = $order->get_billing_email()
+				? ( new \AlmostOut\Repository\Contacts() )->find_by_email( $order->get_billing_email() )
+				: ( new \AlmostOut\Repository\Contacts() )->find_phone_only( (string) \AlmostOut\Domain\Phone::normalize( $order->get_billing_phone(), \AlmostOut\Repository\Contacts::calling_code( $order->get_billing_country() ) ) );
+			if ( $contact ) {
+				$contact_ids[] = (int) $contact->id;
+			}
+		}
 		// Only sample contacts that no longer have any reminder items or results.
 		$contact_ids = array_filter( array_unique( array_map( 'intval', $contact_ids ) ) );
 		if ( $contact_ids ) {
@@ -656,12 +676,16 @@ function almostout_sample_remove() {
 			if ( $orphans ) {
 				$o = implode( ',', array_map( 'intval', $orphans ) );
 				$wpdb->query( "DELETE FROM {$t('unsubscribe_tokens')} WHERE contact_id IN ($o)" ); // phpcs:ignore WordPress.DB.PreparedSQL
+				$wpdb->query( "DELETE FROM {$t('events')} WHERE contact_id IN ($o)" ); // phpcs:ignore WordPress.DB.PreparedSQL
 				$wpdb->query( "DELETE FROM {$t('contacts')} WHERE id IN ($o)" ); // phpcs:ignore WordPress.DB.PreparedSQL
 			}
 		}
 	}
 
 	foreach ( $found['orders'] as $id ) {
+		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+			as_unschedule_all_actions( 'almostout_process_order', array( (int) $id ), 'almostout' );
+		}
 		$order = wc_get_order( $id );
 		if ( ! $order ) {
 			continue;
@@ -693,6 +717,95 @@ function almostout_sample_remove() {
 	WP_CLI::success( sprintf( 'Removed %d sample orders and %d sample products/variations.', count( $found['orders'] ), count( $found['products'] ) ) );
 }
 
+/**
+ * Run the order processor on all sample orders, oldest first (what happens live when an order
+ * is marked processing/completed). Safe to run more than once.
+ */
+function almostout_sample_process() {
+	$found = almostout_sample_find();
+	$ids   = $found['orders'];
+	usort(
+		$ids,
+		static function ( $a, $b ) {
+			return wc_get_order( $a )->get_date_created()->getTimestamp() - wc_get_order( $b )->get_date_created()->getTimestamp();
+		}
+	);
+	foreach ( $ids as $id ) {
+		\AlmostOut\Scheduler::instance()->process_order( $id );
+		as_unschedule_all_actions( 'almostout_process_order', array( (int) $id ), 'almostout' );
+	}
+	WP_CLI::success( sprintf( 'Processed %d sample orders.', count( $ids ) ) );
+	almostout_sample_reminders();
+}
+
+/**
+ * Reminder rows for sample orders.
+ *
+ * @return object[]
+ */
+function almostout_sample_reminder_rows() {
+	global $wpdb;
+	$found = almostout_sample_find();
+	if ( ! $found['orders'] ) {
+		return array();
+	}
+	$t   = static function ( $s ) {
+		return \AlmostOut\Install::table( $s );
+	};
+	$ids = implode( ',', array_map( 'intval', $found['orders'] ) );
+	return $wpdb->get_results( "SELECT r.*, c.email, c.phone_normalized, c.consent_status, c.consent_at, c.unsubscribed_at FROM {$t('reminders')} r JOIN {$t('contacts')} c ON c.id = r.contact_id WHERE r.id IN (SELECT reminder_id FROM {$t('reminder_items')} WHERE order_id IN ($ids)) ORDER BY r.due_at" ); // phpcs:ignore WordPress.DB.PreparedSQL
+}
+
+/**
+ * Print sample reminders.
+ */
+function almostout_sample_reminders() {
+	$repo = new \AlmostOut\Repository\Reminders();
+	$rows = array();
+	foreach ( almostout_sample_reminder_rows() as $r ) {
+		$items = array();
+		foreach ( $repo->items( $r->id ) as $item ) {
+			$product = wc_get_product( $item->variation_id ? $item->variation_id : $item->product_id );
+			$name    = $product ? preg_replace( '/^\[Sample\] /', '', $product->get_name() ) : '#' . $item->product_id;
+			$items[] = substr( $name, 0, 18 ) . ' (#' . $item->order_id . ( 'open' === $item->status ? '' : ', ' . $item->status ) . ')';
+		}
+		$next   = as_next_scheduled_action( \AlmostOut\Scheduler::HOOK_SEND, array( (int) $r->id ), 'almostout' );
+		$rows[] = array(
+			'id'       => $r->id,
+			'customer' => $r->email ? $r->email : '(no email) ' . $r->phone_normalized,
+			'consent'  => \AlmostOut\Domain\ContactStatus::consent_label( $r ),
+			'due'      => wp_date( 'Y-m-d', strtotime( $r->due_at . ' UTC' ) ),
+			'status'   => $r->status . ( $r->close_reason ? ' (' . $r->close_reason . ')' : '' ),
+			'email'    => $r->reminder_state,
+			'send_at'  => $next ? wp_date( 'Y-m-d H:i', (int) $next ) : '-',
+			'items'    => implode( ', ', $items ),
+		);
+	}
+	WP_CLI\Utils\format_items( 'table', $rows, array( 'id', 'customer', 'consent', 'due', 'status', 'email', 'send_at', 'items' ) );
+}
+
+/**
+ * Send scheduled sample reminders now instead of waiting (runs all pre-send checks).
+ *
+ * @param string $which Reminder ID or "all".
+ */
+function almostout_sample_send_now( $which ) {
+	$sender = new \AlmostOut\Sender();
+	$count  = 0;
+	foreach ( almostout_sample_reminder_rows() as $r ) {
+		if ( 'scheduled' !== $r->reminder_state || ( 'all' !== $which && (int) $which !== (int) $r->id ) ) {
+			continue;
+		}
+		\AlmostOut\Scheduler::instance()->unschedule( (int) $r->id, \AlmostOut\Scheduler::HOOK_SEND );
+		$outcome = $sender->send_reminder( (int) $r->id );
+		WP_CLI::log( sprintf( 'Reminder %d (%s): %s', $r->id, $r->email, $outcome ) );
+		++$count;
+	}
+	if ( ! $count ) {
+		WP_CLI::warning( 'No scheduled sample reminders matched.' );
+	}
+}
+
 $almostout_action = isset( $args[0] ) ? $args[0] : 'status';
 switch ( $almostout_action ) {
 	case 'create':
@@ -701,10 +814,19 @@ switch ( $almostout_action ) {
 	case 'remove':
 		almostout_sample_remove();
 		break;
+	case 'process':
+		almostout_sample_process();
+		break;
+	case 'reminders':
+		almostout_sample_reminders();
+		break;
+	case 'send-now':
+		almostout_sample_send_now( isset( $args[1] ) ? $args[1] : 'all' );
+		break;
 	case 'status':
 		$found = almostout_sample_find();
 		WP_CLI::log( sprintf( 'Sample orders: %d, sample products/variations: %d', count( $found['orders'] ), count( $found['products'] ) ) );
 		break;
 	default:
-		WP_CLI::error( 'Unknown action. Use create, status or remove.' );
+		WP_CLI::error( 'Unknown action. Use create, process, reminders, send-now [id|all], status or remove.' );
 }

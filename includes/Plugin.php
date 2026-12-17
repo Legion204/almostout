@@ -38,10 +38,26 @@ final class Plugin {
 		Install::maybe_upgrade();
 
 		( new Product\RefillFields() )->register();
+		( new Checkout\Consent() )->register();
+		Scheduler::instance()->register();
+		( new Sender() )->register();
+		( new Frontend\Unsubscribe() )->register();
+		add_filter( 'woocommerce_email_classes', array( __CLASS__, 'register_emails' ) );
 
 		if ( is_admin() ) {
 			( new Admin\Menu() )->register();
 		}
+	}
+
+	/**
+	 * Register email classes with WooCommerce.
+	 *
+	 * @param array $emails Email instances.
+	 * @return array
+	 */
+	public static function register_emails( $emails ) {
+		$emails['AlmostOut_Reminder_Email'] = new Emails\ReminderEmail();
+		return $emails;
 	}
 
 	/**

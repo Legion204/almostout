@@ -38,6 +38,7 @@ final class Menu {
 		add_action( 'admin_menu', array( $this, 'add_pages' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 		$this->settings->register();
+		( new TestEmail() )->register();
 	}
 
 	/**

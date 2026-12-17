@@ -1,0 +1,336 @@
+<?php
+/**
+ * Refill reminder email (no discount).
+ *
+ * @package AlmostOut
+ */
+
+namespace AlmostOut\Emails;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * WooCommerce email sent a few days before the customer is expected to run out.
+ * Subject, heading and body are editable in WooCommerce > Settings > Emails.
+ */
+class ReminderEmail extends \WC_Email {
+
+	/**
+	 * Data for the current send.
+	 *
+	 * @var array
+	 */
+	protected $almostout_data = array();
+
+	/**
+	 * Constructor.
+	 */
+	public function __construct() {
+		$this->id             = 'almostout_reminder';
+		$this->customer_email = true;
+		$this->title          = __( 'AlmostOut: refill reminder', 'almostout' );
+		$this->description    = __( 'Sent a few days before a customer is likely to run out of a product they bought from you, only if they agreed to reminders. Contains a one-tap reorder link and no discount.', 'almostout' );
+		$this->template_base  = ALMOSTOUT_DIR . 'templates/';
+		$this->template_html  = 'emails/almostout-reminder.php';
+		$this->template_plain = 'emails/plain/almostout-reminder.php';
+		$this->placeholders   = array(
+			'{first_name}' => '',
+			'{products}'   => '',
+		);
+
+		parent::__construct();
+	}
+
+	/**
+	 * Default subject.
+	 *
+	 * @return string
+	 */
+	public function get_default_subject() {
+		return __( '{first_name}, running low on {products}?', 'almostout' );
+	}
+
+	/**
+	 * Default heading.
+	 *
+	 * @return string
+	 */
+	public function get_default_heading() {
+		return __( 'Almost out? Reorder in one tap', 'almostout' );
+	}
+
+	/**
+	 * Default body text.
+	 *
+	 * @return string
+	 */
+	public function get_default_body() {
+		return __( 'Based on when your order arrived, you may be running low on the items below. If you would like more, the button below puts the same items in your cart so you can check out in a moment.', 'almostout' );
+	}
+
+	/**
+	 * Body text (editable).
+	 *
+	 * @return string
+	 */
+	public function get_body() {
+		return $this->format_string( $this->get_option( 'body', $this->get_default_body() ) );
+	}
+
+	/**
+	 * Settings fields: standard ones plus an editable body.
+	 */
+	public function init_form_fields() {
+		parent::init_form_fields();
+		$fields = array();
+		foreach ( $this->form_fields as $key => $field ) {
+			$fields[ $key ] = $field;
+			if ( 'heading' === $key ) {
+				$fields['body'] = array(
+					'title'       => __( 'Body text', 'almostout' ),
+					'description' => __( 'Shown above the list of products. Placeholders: {first_name}, {products}, {site_title}.', 'almostout' ),
+					'css'         => 'width:400px; height: 90px;',
+					'placeholder' => $this->get_default_body(),
+					'type'        => 'textarea',
+					'default'     => $this->get_default_body(),
+					'desc_tip'    => true,
+				);
+			}
+		}
+		$this->form_fields = $fields;
+	}
+
+	/**
+	 * Send for a reminder.
+	 *
+	 * @param array $data Keys: recipient, first_name, items, reorder_url, unsubscribe_url.
+	 * @return bool
+	 */
+	public function trigger( array $data ) {
+		$this->setup_locale();
+		$this->almostout_data = $this->normalize( $data );
+		$this->recipient      = (string) $this->almostout_data['recipient'];
+		$this->set_placeholders();
+
+		$sent = false;
+		if ( $this->is_enabled() && $this->get_recipient() ) {
+			add_action( 'phpmailer_init', array( __CLASS__, 'guard_list_unsubscribe' ), PHP_INT_MAX );
+			try {
+				$sent = (bool) $this->send( $this->get_recipient(), $this->get_subject(), $this->get_content(), $this->get_headers(), $this->get_attachments() );
+			} finally {
+				remove_action( 'phpmailer_init', array( __CLASS__, 'guard_list_unsubscribe' ), PHP_INT_MAX );
+			}
+		}
+		$this->restore_locale();
+		return $sent;
+	}
+
+	/**
+	 * Fill placeholders from the current data.
+	 */
+	protected function set_placeholders() {
+		$names = wp_list_pluck( $this->almostout_data['items'], 'name' );
+
+		$this->placeholders['{first_name}'] = '' !== $this->almostout_data['first_name'] ? $this->almostout_data['first_name'] : __( 'there', 'almostout' );
+		$this->placeholders['{products}']   = self::product_list( $names );
+	}
+
+	/**
+	 * "A", "A and B", "A, B and 2 more".
+	 *
+	 * @param string[] $names Names.
+	 * @return string
+	 */
+	public static function product_list( array $names ) {
+		$names = array_values( $names );
+		$count = count( $names );
+		if ( 0 === $count ) {
+			return '';
+		}
+		if ( 1 === $count ) {
+			return $names[0];
+		}
+		if ( 2 === $count ) {
+			/* translators: 1: product name, 2: product name */
+			return sprintf( __( '%1$s and %2$s', 'almostout' ), $names[0], $names[1] );
+		}
+		/* translators: 1: product name, 2: product name, 3: number of other products */
+		return sprintf( _n( '%1$s, %2$s and %3$d more', '%1$s, %2$s and %3$d more', $count - 2, 'almostout' ), $names[0], $names[1], $count - 2 );
+	}
+
+	/**
+	 * Normalise data and turn products into plain rows for the template.
+	 *
+	 * @param array $data Raw data.
+	 * @return array
+	 */
+	protected function normalize( array $data ) {
+		$data  = wp_parse_args(
+			$data,
+			array(
+				'recipient'       => '',
+				'first_name'      => '',
+				'items'           => array(),
+				'reorder_url'     => home_url( '/' ),
+				'unsubscribe_url' => '',
+				'coupon_code'     => '',
+				'coupon_expires'  => '',
+				'coupon_amount'   => '',
+			)
+		);
+		$items = array();
+		foreach ( (array) $data['items'] as $row ) {
+			if ( isset( $row['product'] ) && $row['product'] instanceof \WC_Product ) {
+				$image   = wp_get_attachment_image_src( $row['product']->get_image_id(), 'thumbnail' );
+				$items[] = array(
+					'name'      => wp_strip_all_tags( $row['product']->get_name() ),
+					'quantity'  => isset( $row['quantity'] ) ? (int) $row['quantity'] : 1,
+					'image_url' => $image ? $image[0] : '',
+				);
+			} elseif ( isset( $row['name'] ) ) {
+				$items[] = array(
+					'name'      => (string) $row['name'],
+					'quantity'  => isset( $row['quantity'] ) ? (int) $row['quantity'] : 1,
+					'image_url' => isset( $row['image_url'] ) ? (string) $row['image_url'] : '',
+				);
+			}
+		}
+		$data['items'] = $items;
+		return $data;
+	}
+
+	/**
+	 * Sample data for WooCommerce's email preview.
+	 *
+	 * @return array
+	 */
+	protected function preview_data() {
+		return $this->normalize(
+			array(
+				'recipient'       => get_option( 'admin_email' ),
+				'first_name'      => __( 'Sam', 'almostout' ),
+				'items'           => array(
+					array(
+						'name'     => __( 'Pure Ghee 500g', 'almostout' ),
+						'quantity' => 1,
+					),
+					array(
+						'name'     => __( 'Wildflower Honey 250g', 'almostout' ),
+						'quantity' => 2,
+					),
+				),
+				'reorder_url'     => home_url( '/' ),
+				'unsubscribe_url' => home_url( '/' ),
+				'coupon_code'     => 'ALMOSTOUT-SAMPLE',
+				'coupon_expires'  => wp_date( get_option( 'date_format' ), time() + WEEK_IN_SECONDS ),
+				'coupon_amount'   => '10%',
+			)
+		);
+	}
+
+	/**
+	 * Template arguments.
+	 *
+	 * @param bool $plain_text Plain text.
+	 * @return array
+	 */
+	protected function template_args( $plain_text ) {
+		if ( empty( $this->almostout_data['items'] ) ) {
+			$this->almostout_data = $this->preview_data();
+			$this->set_placeholders();
+		}
+		return array(
+			'email_heading'      => $this->get_heading(),
+			'body'               => $this->get_body(),
+			'first_name'         => $this->placeholders['{first_name}'],
+			'items'              => $this->almostout_data['items'],
+			'reorder_url'        => $this->almostout_data['reorder_url'],
+			'unsubscribe_url'    => $this->almostout_data['unsubscribe_url'],
+			'coupon_code'        => $this->almostout_data['coupon_code'],
+			'coupon_expires'     => $this->almostout_data['coupon_expires'],
+			'coupon_amount'      => $this->almostout_data['coupon_amount'],
+			'additional_content' => $this->get_additional_content(),
+			'sent_to_admin'      => false,
+			'plain_text'         => $plain_text,
+			'email'              => $this,
+		);
+	}
+
+	/**
+	 * HTML content.
+	 *
+	 * @return string
+	 */
+	public function get_content_html() {
+		return wc_get_template_html( $this->template_html, $this->template_args( false ), '', $this->template_base );
+	}
+
+	/**
+	 * Plain content.
+	 *
+	 * @return string
+	 */
+	public function get_content_plain() {
+		return wc_get_template_html( $this->template_plain, $this->template_args( true ), '', $this->template_base );
+	}
+
+	/**
+	 * Option set when List-Unsubscribe headers had to be dropped because of the mail transport.
+	 */
+	const HEADER_DROPPED_OPTION = 'almostout_list_unsubscribe_dropped';
+
+	/**
+	 * When WordPress sends through PHP mail(), PHPMailer RFC 2047-encodes any header longer
+	 * than about 53 characters, which turns the List-Unsubscribe URL into something mail apps
+	 * cannot use. In that case drop both headers rather than send a broken one; the
+	 * unsubscribe link in the email body still works. SMTP transports are unaffected.
+	 *
+	 * @param \PHPMailer\PHPMailer\PHPMailer $phpmailer Mailer.
+	 */
+	public static function guard_list_unsubscribe( $phpmailer ) {
+		$value = null;
+		foreach ( $phpmailer->getCustomHeaders() as $pair ) {
+			if ( 'List-Unsubscribe' === $pair[0] ) {
+				$value = trim( (string) $pair[1] );
+			}
+		}
+		if ( null === $value ) {
+			return;
+		}
+		if ( self::header_survives( $phpmailer->Mailer, $value ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+			delete_option( self::HEADER_DROPPED_OPTION );
+			return;
+		}
+		$phpmailer->clearCustomHeader( 'List-Unsubscribe' );
+		$phpmailer->clearCustomHeader( 'List-Unsubscribe-Post' );
+		update_option( self::HEADER_DROPPED_OPTION, time(), false );
+	}
+
+	/**
+	 * Whether PHPMailer will send this header value unencoded.
+	 *
+	 * @param string $mailer PHPMailer transport (mail, smtp, sendmail, qmail).
+	 * @param string $value  Header value.
+	 * @return bool
+	 */
+	public static function header_survives( $mailer, $value ) {
+		$limit = 'mail' === $mailer ? 63 : 998;
+		// PHPMailer reserves room for "=?us-ascii?Q?...?=" (8 + charset length).
+		return strlen( $value ) <= $limit - 16;
+	}
+
+	/**
+	 * Headers, plus one-click unsubscribe headers (RFC 8058) for mail apps.
+	 *
+	 * @return string
+	 */
+	public function get_headers() {
+		$headers = parent::get_headers();
+		$url     = isset( $this->almostout_data['unsubscribe_url'] ) ? (string) $this->almostout_data['unsubscribe_url'] : '';
+		if ( '' !== $url ) {
+			$headers .= 'List-Unsubscribe: <' . esc_url_raw( $url ) . ">\r\n";
+			$headers .= "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n";
+		}
+		return $headers;
+	}
+}

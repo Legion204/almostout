@@ -49,6 +49,23 @@ class InstallTest extends TestCase {
 		$this->assertTrue( \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled() );
 	}
 
+	public function test_upgrade_to_2_backfills_order_dates() {
+		global $wpdb;
+		$product = $this->make_product( array( 'refill_days' => 30 ) );
+		$order   = $this->make_order( array( 'items' => array( array( $product, 1 ) ) ) );
+		$this->process( $order );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET order_created_at = NULL', Install::table( 'reminder_items' ) ) );
+
+		update_option( Install::DB_VERSION_OPTION, '1' );
+		Install::maybe_upgrade();
+
+		$this->assertSame( Install::DB_VERSION, get_option( Install::DB_VERSION_OPTION ) );
+		$this->assertSame(
+			gmdate( 'Y-m-d H:i:s', $order->get_date_created()->getTimestamp() ),
+			$wpdb->get_var( $wpdb->prepare( 'SELECT order_created_at FROM %i WHERE order_id = %d', Install::table( 'reminder_items' ), $order->get_id() ) )
+		);
+	}
+
 	public function test_reinstall_is_idempotent() {
 		Install::install();
 		Install::install();
