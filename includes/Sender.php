@@ -58,6 +58,7 @@ final class Sender {
 	 */
 	public function register() {
 		add_action( Scheduler::HOOK_SEND, array( $this, 'send_reminder' ) );
+		add_action( Scheduler::HOOK_FOLLOWUP, array( $this, 'send_followup' ) );
 		add_action( Scheduler::HOOK_SWEEP, array( $this, 'sweep' ) );
 	}
 
@@ -166,12 +167,101 @@ final class Sender {
 				'contact_id'  => (int) $contact->id,
 			)
 		);
+		Scheduler::instance()->schedule_followup( $reminder_id );
 		/**
 		 * Fires after a reminder email was sent.
 		 *
 		 * @param int $reminder_id Reminder ID.
 		 */
 		do_action( 'almostout_reminder_sent', $reminder_id );
+		return 'sent';
+	}
+
+	/**
+	 * Action Scheduler callback for the follow-up with a coupon. Sent at most once per
+	 * refill cycle, after repeating every pre-send check.
+	 *
+	 * @param int $reminder_id Reminder ID.
+	 * @return string Outcome: sent|not_claimed|skipped|cancelled|needs_review.
+	 */
+	public function send_followup( $reminder_id ) {
+		$reminder_id = (int) $reminder_id;
+		$reminder    = $this->reminders->find( $reminder_id );
+		if ( ! $reminder || Reminders::STATE_SENT !== $reminder->reminder_state ) {
+			return 'not_claimed';
+		}
+		try {
+			$claimed = Lock::with(
+				(int) $reminder->contact_id,
+				function () use ( $reminder_id ) {
+					return $this->reminders->claim( $reminder_id, 'followup' );
+				}
+			);
+		} catch ( \RuntimeException $e ) {
+			Scheduler::instance()->schedule_action( time() + MINUTE_IN_SECONDS, Scheduler::HOOK_FOLLOWUP, $reminder_id );
+			return 'not_claimed';
+		}
+		if ( ! $claimed ) {
+			return 'not_claimed';
+		}
+
+		$reminder = $this->reminders->find( $reminder_id );
+		$contact  = $this->contacts->find( (int) $reminder->contact_id );
+		$email    = $this->email( 'AlmostOut_Followup_Email' );
+
+		if ( ! Settings::get( 'followup_enabled' ) || ! ContactStatus::can_email( $contact ) || ! $email || ! $email->is_enabled() ) {
+			$this->reminders->transition_from_claimed( $reminder_id, 'followup', Reminders::STATE_SKIPPED );
+			return 'skipped';
+		}
+
+		$check = Checks::run( $reminder_id, $contact );
+		if ( empty( $check['open'] ) ) {
+			$this->reminders->transition_from_claimed( $reminder_id, 'followup', Reminders::STATE_CANCELLED );
+			$this->reminders->close_if_empty( $reminder_id, $check['reason'] );
+			return 'cancelled';
+		}
+		if ( empty( $check['sendable'] ) ) {
+			$this->reminders->transition_from_claimed( $reminder_id, 'followup', Reminders::STATE_SKIPPED );
+			return 'skipped';
+		}
+
+		$coupon = Coupons::for_reminder( $reminder, $contact );
+		if ( ! $coupon ) {
+			$this->reminders->transition_from_claimed( $reminder_id, 'followup', Reminders::STATE_NEEDS_REVIEW );
+			return 'needs_review';
+		}
+
+		$data                   = $this->build_data( $reminder, $contact, $check['sendable'], Links::CHANNEL_FOLLOWUP );
+		$data['coupon_code']    = $coupon->get_code();
+		$data['coupon_amount']  = Coupons::label( $coupon );
+		$data['coupon_expires'] = $coupon->get_date_expires() ? wp_date( get_option( 'date_format' ), $coupon->get_date_expires()->getTimestamp() ) : '';
+
+		try {
+			$sent = $email->trigger( $data );
+		} catch ( \Throwable $e ) {
+			$sent = false;
+		}
+		if ( ! $sent ) {
+			$this->reminders->transition_from_claimed( $reminder_id, 'followup', Reminders::STATE_NEEDS_REVIEW );
+			Events::log(
+				Events::SEND_FAILED,
+				array(
+					'reminder_id' => $reminder_id,
+					'contact_id'  => (int) $contact->id,
+				)
+			);
+			return 'needs_review';
+		}
+
+		$this->reminders->transition_from_claimed( $reminder_id, 'followup', Reminders::STATE_SENT );
+		$this->reminders->update( $reminder_id, array( 'followup_sent_at' => current_time( 'mysql', true ) ) );
+		Events::log(
+			Events::FOLLOWUP_SENT,
+			array(
+				'reminder_id' => $reminder_id,
+				'contact_id'  => (int) $contact->id,
+			)
+		);
 		return 'sent';
 	}
 
@@ -186,13 +276,14 @@ final class Sender {
 	}
 
 	/**
-	 * The reminder WC_Email instance.
+	 * A registered AlmostOut WC_Email instance.
 	 *
+	 * @param string $key Email class key.
 	 * @return Emails\ReminderEmail|null
 	 */
-	private function email() {
+	private function email( $key = 'AlmostOut_Reminder_Email' ) {
 		$emails = WC()->mailer()->get_emails();
-		return isset( $emails['AlmostOut_Reminder_Email'] ) ? $emails['AlmostOut_Reminder_Email'] : null;
+		return isset( $emails[ $key ] ) ? $emails[ $key ] : null;
 	}
 
 	/**

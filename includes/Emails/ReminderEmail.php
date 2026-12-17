@@ -26,19 +26,27 @@ class ReminderEmail extends \WC_Email {
 	 * Constructor.
 	 */
 	public function __construct() {
-		$this->id             = 'almostout_reminder';
 		$this->customer_email = true;
-		$this->title          = __( 'AlmostOut: refill reminder', 'almostout' );
-		$this->description    = __( 'Sent a few days before a customer is likely to run out of a product they bought from you, only if they agreed to reminders. Contains a one-tap reorder link and no discount.', 'almostout' );
 		$this->template_base  = ALMOSTOUT_DIR . 'templates/';
 		$this->template_html  = 'emails/almostout-reminder.php';
 		$this->template_plain = 'emails/plain/almostout-reminder.php';
 		$this->placeholders   = array(
 			'{first_name}' => '',
 			'{products}'   => '',
+			'{discount}'   => '',
 		);
+		$this->setup();
 
 		parent::__construct();
+	}
+
+	/**
+	 * ID, title and description (overridden by the follow-up email).
+	 */
+	protected function setup() {
+		$this->id          = 'almostout_reminder';
+		$this->title       = __( 'AlmostOut: refill reminder', 'almostout' );
+		$this->description = __( 'Sent a few days before a customer is likely to run out of a product they bought from you, only if they agreed to reminders. Contains a one-tap reorder link and no discount.', 'almostout' );
 	}
 
 	/**
@@ -88,7 +96,7 @@ class ReminderEmail extends \WC_Email {
 			if ( 'heading' === $key ) {
 				$fields['body'] = array(
 					'title'       => __( 'Body text', 'almostout' ),
-					'description' => __( 'Shown above the list of products. Placeholders: {first_name}, {products}, {site_title}.', 'almostout' ),
+					'description' => __( 'Shown above the list of products. Placeholders: {first_name}, {products}, {discount}, {site_title}.', 'almostout' ),
 					'css'         => 'width:400px; height: 90px;',
 					'placeholder' => $this->get_default_body(),
 					'type'        => 'textarea',
@@ -133,6 +141,7 @@ class ReminderEmail extends \WC_Email {
 
 		$this->placeholders['{first_name}'] = '' !== $this->almostout_data['first_name'] ? $this->almostout_data['first_name'] : __( 'there', 'almostout' );
 		$this->placeholders['{products}']   = self::product_list( $names );
+		$this->placeholders['{discount}']   = (string) $this->almostout_data['coupon_amount'];
 	}
 
 	/**

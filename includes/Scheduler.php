@@ -318,6 +318,32 @@ final class Scheduler {
 	}
 
 	/**
+	 * After the first reminder was sent: schedule the follow-up (if enabled) X days after the due date.
+	 *
+	 * @param int $reminder_id Reminder ID.
+	 * @return bool
+	 */
+	public function schedule_followup( $reminder_id ) {
+		if ( ! Settings::get( 'followup_enabled' ) ) {
+			return false;
+		}
+		$reminder = $this->reminders->find( $reminder_id );
+		if ( ! $reminder || 'open' !== $reminder->status || Reminders::STATE_SENT !== $reminder->reminder_state ) {
+			return false;
+		}
+		$at = DueDate::followup_at(
+			new \DateTimeImmutable( $reminder->due_at, new \DateTimeZone( 'UTC' ) ),
+			(int) Settings::get( 'followup_days_after' ),
+			$this->tz()
+		);
+		if ( ! $this->reminders->transition( $reminder_id, 'followup', Reminders::STATE_NONE, Reminders::STATE_SCHEDULED, array( 'followup_at' => $at->format( 'Y-m-d H:i:s' ) ) ) ) {
+			return false;
+		}
+		$this->schedule_action( $at->getTimestamp(), self::HOOK_FOLLOWUP, $reminder_id );
+		return true;
+	}
+
+	/**
 	 * After consent is recorded: schedule this contact's unsent reminders that are not overdue.
 	 *
 	 * @param int $contact_id Contact ID.

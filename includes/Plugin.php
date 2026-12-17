@@ -42,6 +42,9 @@ final class Plugin {
 		Scheduler::instance()->register();
 		( new Sender() )->register();
 		( new Frontend\Unsubscribe() )->register();
+		( new Frontend\Reorder() )->register();
+		( new Frontend\PendingCoupon() )->register();
+		( new Attribution() )->register();
 		add_filter( 'woocommerce_email_classes', array( __CLASS__, 'register_emails' ) );
 
 		if ( is_admin() ) {
@@ -57,6 +60,7 @@ final class Plugin {
 	 */
 	public static function register_emails( $emails ) {
 		$emails['AlmostOut_Reminder_Email'] = new Emails\ReminderEmail();
+		$emails['AlmostOut_Followup_Email'] = new Emails\FollowupEmail();
 		return $emails;
 	}
 

@@ -643,6 +643,25 @@ function almostout_sample_remove() {
 			// Only reminders that no longer have any items.
 			$empty = $wpdb->get_col( "SELECT id FROM {$t('reminders')} r WHERE r.id IN ($r) AND NOT EXISTS (SELECT 1 FROM {$t('reminder_items')} i WHERE i.reminder_id = r.id)" ); // phpcs:ignore WordPress.DB.PreparedSQL
 			if ( $empty ) {
+				// Follow-up coupons created for these sample reminders.
+				$coupon_ids = get_posts(
+					array(
+						'post_type'   => 'shop_coupon',
+						'post_status' => 'any',
+						'fields'      => 'ids',
+						'numberposts' => -1,
+						'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery
+							array(
+								'key'     => '_almostout_reminder_id',
+								'value'   => array_map( 'intval', $empty ),
+								'compare' => 'IN',
+							),
+						),
+					)
+				);
+				foreach ( $coupon_ids as $coupon_id ) {
+					wp_delete_post( $coupon_id, true );
+				}
 				$e = implode( ',', array_map( 'intval', $empty ) );
 				foreach ( array( 'links', 'events' ) as $table ) {
 					$wpdb->query( "DELETE FROM {$t($table)} WHERE reminder_id IN ($e)" ); // phpcs:ignore WordPress.DB.PreparedSQL
