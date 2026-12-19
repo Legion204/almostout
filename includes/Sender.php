@@ -78,14 +78,21 @@ final class Sender {
 	/**
 	 * Action Scheduler callback for the first reminder.
 	 *
-	 * @param int $reminder_id Reminder ID.
+	 * @param int  $reminder_id Reminder ID.
+	 * @param bool $manual      Sent by the store owner from the Due page (not by a scheduled job).
 	 * @return string Outcome (for tests and logs): sent|not_claimed|skipped|cancelled|retry|needs_review.
 	 */
-	public function send_reminder( $reminder_id ) {
+	public function send_reminder( $reminder_id, $manual = false ) {
 		$reminder_id = (int) $reminder_id;
+		$manual      = true === $manual;
 		$reminder    = $this->reminders->find( $reminder_id );
 		if ( ! $reminder ) {
 			return 'not_claimed';
+		}
+		if ( ! $manual && ! Settings::get( 'auto_send' ) ) {
+			// Automatic sending was turned off after this job was queued.
+			$this->reminders->transition( $reminder_id, 'reminder', Reminders::STATE_SCHEDULED, Reminders::STATE_NONE, array( 'remind_at' => null ) );
+			return 'auto_off';
 		}
 
 		// Claim under the contact lock, so no item can be added while we decide what to send.
@@ -97,6 +104,9 @@ final class Sender {
 				}
 			);
 		} catch ( \RuntimeException $e ) {
+			if ( $manual ) {
+				return 'busy';
+			}
 			Scheduler::instance()->schedule_action( time() + MINUTE_IN_SECONDS, Scheduler::HOOK_SEND, $reminder_id );
 			return 'retry';
 		}
@@ -126,6 +136,11 @@ final class Sender {
 			return 'cancelled';
 		}
 		if ( empty( $check['sendable'] ) ) {
+			if ( $manual ) {
+				// Out of stock: nothing sent, and the owner can try again later.
+				$this->finish( $reminder_id, Reminders::STATE_NONE );
+				return 'out_of_stock';
+			}
 			if ( (int) $reminder->reminder_attempts < self::MAX_STOCK_ATTEMPTS ) {
 				$this->finish( $reminder_id, Reminders::STATE_SCHEDULED );
 				Scheduler::instance()->schedule_action( time() + DAY_IN_SECONDS, Scheduler::HOOK_SEND, $reminder_id );
@@ -181,14 +196,20 @@ final class Sender {
 	 * Action Scheduler callback for the follow-up with a coupon. Sent at most once per
 	 * refill cycle, after repeating every pre-send check.
 	 *
-	 * @param int $reminder_id Reminder ID.
+	 * @param int  $reminder_id Reminder ID.
+	 * @param bool $manual      Sent by the store owner from the Due page.
 	 * @return string Outcome: sent|not_claimed|skipped|cancelled|needs_review.
 	 */
-	public function send_followup( $reminder_id ) {
+	public function send_followup( $reminder_id, $manual = false ) {
 		$reminder_id = (int) $reminder_id;
+		$manual      = true === $manual;
 		$reminder    = $this->reminders->find( $reminder_id );
 		if ( ! $reminder || Reminders::STATE_SENT !== $reminder->reminder_state ) {
 			return 'not_claimed';
+		}
+		if ( ! $manual && ! Settings::get( 'auto_send' ) ) {
+			$this->reminders->transition( $reminder_id, 'followup', Reminders::STATE_SCHEDULED, Reminders::STATE_NONE, array( 'followup_at' => null ) );
+			return 'auto_off';
 		}
 		try {
 			$claimed = Lock::with(
@@ -198,6 +219,9 @@ final class Sender {
 				}
 			);
 		} catch ( \RuntimeException $e ) {
+			if ( $manual ) {
+				return 'busy';
+			}
 			Scheduler::instance()->schedule_action( time() + MINUTE_IN_SECONDS, Scheduler::HOOK_FOLLOWUP, $reminder_id );
 			return 'not_claimed';
 		}
@@ -221,8 +245,8 @@ final class Sender {
 			return 'cancelled';
 		}
 		if ( empty( $check['sendable'] ) ) {
-			$this->reminders->transition_from_claimed( $reminder_id, 'followup', Reminders::STATE_SKIPPED );
-			return 'skipped';
+			$this->reminders->transition_from_claimed( $reminder_id, 'followup', $manual ? Reminders::STATE_NONE : Reminders::STATE_SKIPPED );
+			return $manual ? 'out_of_stock' : 'skipped';
 		}
 
 		$coupon = Coupons::for_reminder( $reminder, $contact );
@@ -263,6 +287,87 @@ final class Sender {
 			)
 		);
 		return 'sent';
+	}
+
+	/**
+	 * States from which the store owner may send by hand (same for reminder and follow-up).
+	 *
+	 * @return string[]
+	 */
+	public static function manual_states() {
+		return array( Reminders::STATE_NONE, Reminders::STATE_SCHEDULED, Reminders::STATE_SKIPPED, Reminders::STATE_CANCELLED );
+	}
+
+	/**
+	 * Why a manual send is not possible right now, or null when it is.
+	 *
+	 * @param object|null $reminder Reminder row.
+	 * @param object|null $contact  Contact row.
+	 * @param string      $kind     reminder|followup.
+	 * @return string|null
+	 */
+	public static function manual_block_reason( $reminder, $contact, $kind ) {
+		if ( ! $reminder || 'open' !== $reminder->status ) {
+			return __( 'This customer is no longer due for a refill.', 'almostout' );
+		}
+		if ( ! ContactStatus::has_email( $contact ) ) {
+			return __( 'This customer has no email address.', 'almostout' );
+		}
+		if ( ! ContactStatus::may_contact( $contact ) ) {
+			return ContactStatus::is_unsubscribed( $contact )
+				? __( 'This customer unsubscribed.', 'almostout' )
+				: __( 'This customer has not agreed to reminders.', 'almostout' );
+		}
+		if ( 'followup' === $kind ) {
+			if ( ! Settings::get( 'followup_enabled' ) ) {
+				return __( 'The follow-up coupon is turned off in Settings.', 'almostout' );
+			}
+			if ( Reminders::STATE_SENT !== $reminder->reminder_state ) {
+				return __( 'Send the reminder first.', 'almostout' );
+			}
+			$state = $reminder->followup_state;
+		} else {
+			$state = $reminder->reminder_state;
+		}
+		if ( ! in_array( $state, self::manual_states(), true ) ) {
+			return Reminders::STATE_SENT === $state
+				? __( 'This email was already sent.', 'almostout' )
+				: __( 'This email is being sent or needs review first.', 'almostout' );
+		}
+		return null;
+	}
+
+	/**
+	 * Send a reminder (or follow-up) now, by hand, for one customer.
+	 *
+	 * Runs the same claim and pre-send checks as an automatic send, so an email is never
+	 * sent twice and never to someone who unsubscribed. Works for scanned and overdue
+	 * reminders too: the store owner decides.
+	 *
+	 * @param int    $reminder_id Reminder ID.
+	 * @param string $kind        reminder|followup.
+	 * @return string|\WP_Error Result (sent, cancelled, skipped, out_of_stock, needs_review, busy, not_claimed).
+	 */
+	public function send_now( $reminder_id, $kind = 'reminder' ) {
+		$kind     = 'followup' === $kind ? 'followup' : 'reminder';
+		$reminder = $this->reminders->find( (int) $reminder_id );
+		$contact  = $reminder ? $this->contacts->find( (int) $reminder->contact_id ) : null;
+		$reason   = self::manual_block_reason( $reminder, $contact, $kind );
+		if ( null !== $reason ) {
+			return new \WP_Error( 'almostout_cannot_send', $reason );
+		}
+		$email = $this->email( 'followup' === $kind ? 'AlmostOut_Followup_Email' : 'AlmostOut_Reminder_Email' );
+		if ( ! $email || ! $email->is_enabled() ) {
+			return new \WP_Error( 'almostout_email_off', __( 'This email is turned off in WooCommerce → Settings → Emails.', 'almostout' ) );
+		}
+
+		$hook  = 'followup' === $kind ? Scheduler::HOOK_FOLLOWUP : Scheduler::HOOK_SEND;
+		$state = 'followup' === $kind ? $reminder->followup_state : $reminder->reminder_state;
+		Scheduler::instance()->unschedule( (int) $reminder->id, $hook );
+		if ( Reminders::STATE_SCHEDULED !== $state && ! $this->reminders->transition( (int) $reminder->id, $kind, $state, Reminders::STATE_SCHEDULED ) ) {
+			return 'not_claimed';
+		}
+		return 'followup' === $kind ? $this->send_followup( (int) $reminder->id, true ) : $this->send_reminder( (int) $reminder->id, true );
 	}
 
 	/**

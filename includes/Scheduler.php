@@ -325,7 +325,7 @@ final class Scheduler {
 		}
 		$contact = $this->contacts->find( (int) $reminder->contact_id );
 		$at      = null;
-		if ( ContactStatus::can_email( $contact ) ) {
+		if ( Settings::get( 'auto_send' ) && ContactStatus::can_email( $contact ) ) {
 			$at = DueDate::remind_at(
 				new \DateTimeImmutable( $reminder->due_at, new \DateTimeZone( 'UTC' ) ),
 				(int) Settings::get( 'reminder_days_before' ),
@@ -360,7 +360,7 @@ final class Scheduler {
 	 * @return bool
 	 */
 	public function schedule_followup( $reminder_id ) {
-		if ( ! Settings::get( 'followup_enabled' ) ) {
+		if ( ! Settings::get( 'followup_enabled' ) || ! Settings::get( 'auto_send' ) ) {
 			return false;
 		}
 		$reminder = $this->reminders->find( $reminder_id );
@@ -404,13 +404,17 @@ final class Scheduler {
 		}
 		if ( Reminders::STATE_NONE === $reminder->reminder_state ) {
 			$this->maybe_schedule( (int) $reminder->id );
-		} elseif ( Reminders::STATE_SCHEDULED === $reminder->reminder_state && ! ContactStatus::can_email( $this->contacts->find( (int) $reminder->contact_id ) ) ) {
-			$this->maybe_schedule( (int) $reminder->id ); // Unschedules: the customer cannot be emailed.
+		} elseif ( Reminders::STATE_SCHEDULED === $reminder->reminder_state && ( ! Settings::get( 'auto_send' ) || ! ContactStatus::can_email( $this->contacts->find( (int) $reminder->contact_id ) ) ) ) {
+			$this->maybe_schedule( (int) $reminder->id ); // Unschedules: automatic sending is off or the customer cannot be emailed.
+		}
+		if ( ! Settings::get( 'auto_send' ) && Reminders::STATE_SCHEDULED === $reminder->followup_state ) {
+			$this->unschedule( (int) $reminder->id, self::HOOK_FOLLOWUP );
+			$this->reminders->transition( (int) $reminder->id, 'followup', Reminders::STATE_SCHEDULED, Reminders::STATE_NONE, array( 'followup_at' => null ) );
 		}
 	}
 
 	/**
-	 * When the "who gets reminders" mode changes, re-check unsent reminders in the background.
+	 * When "who gets reminders" or automatic sending changes, re-check unsent reminders in the background.
 	 *
 	 * @param mixed $old_value Old settings.
 	 * @param mixed $new_value New settings.
@@ -418,7 +422,9 @@ final class Scheduler {
 	public function settings_changed( $old_value, $new_value ) {
 		$old_mode = is_array( $old_value ) && isset( $old_value['consent_mode'] ) ? $old_value['consent_mode'] : 'opt_out';
 		$new_mode = is_array( $new_value ) && isset( $new_value['consent_mode'] ) ? $new_value['consent_mode'] : 'opt_out';
-		if ( $old_mode !== $new_mode && function_exists( 'as_enqueue_async_action' ) && ! as_has_scheduled_action( self::HOOK_RECONCILE, array(), self::GROUP ) ) {
+		$old_auto = ! is_array( $old_value ) || ! isset( $old_value['auto_send'] ) || (bool) $old_value['auto_send'];
+		$new_auto = ! is_array( $new_value ) || ! isset( $new_value['auto_send'] ) || (bool) $new_value['auto_send'];
+		if ( ( $old_mode !== $new_mode || $old_auto !== $new_auto ) && function_exists( 'as_enqueue_async_action' ) && ! as_has_scheduled_action( self::HOOK_RECONCILE, array(), self::GROUP ) ) {
 			as_enqueue_async_action( self::HOOK_RECONCILE, array(), self::GROUP );
 		}
 	}

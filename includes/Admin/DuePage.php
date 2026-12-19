@@ -27,6 +27,7 @@ final class DuePage {
 		( new WhatsApp() )->register();
 		( new ManualConsent() )->register();
 		( new Review() )->register();
+		( new ManualSend() )->register();
 	}
 
 	/**

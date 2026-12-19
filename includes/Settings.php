@@ -28,6 +28,7 @@ final class Settings {
 	 */
 	public static function defaults() {
 		return array(
+			'auto_send'                => true,
 			'reminder_days_before'     => 3,
 			'group_window_days'        => 7,
 			'consent_mode'             => 'opt_out',
@@ -145,7 +146,7 @@ final class Settings {
 		$out['coupon_expiry_days']   = $int( 'coupon_expiry_days', 1, 365 );
 		$out['return_anyway_pct']    = $int( 'return_anyway_pct', 0, 100 );
 
-		foreach ( array( 'followup_enabled', 'delete_data_on_uninstall' ) as $key ) {
+		foreach ( array( 'auto_send', 'followup_enabled', 'delete_data_on_uninstall' ) as $key ) {
 			$out[ $key ] = isset( $input[ $key ] ) ? (bool) $input[ $key ] : (bool) $defaults[ $key ];
 		}
 

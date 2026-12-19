@@ -10,6 +10,7 @@ namespace AlmostOut\Admin;
 use AlmostOut\Domain\ContactStatus;
 use AlmostOut\Repository\DueList;
 use AlmostOut\Repository\Reminders;
+use AlmostOut\Settings;
 use Automattic\WooCommerce\Utilities\OrderUtil;
 
 defined( 'ABSPATH' ) || exit;
@@ -281,12 +282,23 @@ class DueTable extends \WP_List_Table {
 	}
 
 	/**
-	 * Email column: what happened or why no email goes out.
+	 * Email column: status plus "send now" buttons when a manual send is possible.
 	 *
 	 * @param object $row Row.
 	 * @return string
 	 */
 	protected function column_email( $row ) {
+		$buttons = trim( ManualSend::button( $row, 'reminder' ) . ' ' . ManualSend::button( $row, 'followup' ) );
+		return $this->email_status( $row ) . ( '' !== $buttons ? '<br>' . $buttons : '' );
+	}
+
+	/**
+	 * What happened to the email, or why none goes out.
+	 *
+	 * @param object $row Row.
+	 * @return string
+	 */
+	private function email_status( $row ) {
 		switch ( $row->reminder_state ) {
 			case Reminders::STATE_SENT:
 				/* translators: %s: date */
@@ -311,7 +323,7 @@ class DueTable extends \WP_List_Table {
 			case Reminders::STATE_CANCELLED:
 				return '<span class="almostout-muted">' . esc_html__( 'Not sent: an interrupted send was checked and did not arrive', 'almostout' ) . '</span>';
 			case Reminders::STATE_SKIPPED:
-				return esc_html__( 'Not sent: the products were out of stock', 'almostout' );
+				return esc_html__( 'Not sent automatically: the products were out of stock, the customer could not be emailed, or the email was turned off', 'almostout' );
 		}
 
 		if ( 'scan' === $row->source ) {
@@ -322,6 +334,8 @@ class DueTable extends \WP_List_Table {
 			$reason = __( 'Not emailed: unsubscribed', 'almostout' );
 		} elseif ( ! ContactStatus::may_contact( $row ) ) {
 			$reason = __( 'Not emailed: no consent', 'almostout' );
+		} elseif ( ! Settings::get( 'auto_send' ) ) {
+			$reason = __( 'Not sent yet: automatic emails are off', 'almostout' );
 		} else {
 			$reason = __( 'Not emailed: it was already due when consent was given', 'almostout' );
 		}

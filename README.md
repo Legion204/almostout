@@ -41,6 +41,7 @@ Before every send, AlmostOut checks again that the order is still valid, the cus
 - **One-click unsubscribe** in every email: a confirmation page, plus the standard `List-Unsubscribe` headers when your site sends over SMTP.
 - **Follow-up coupon** (off by default). It is single use, only works for the customer's email address, and expires. It supports a minimum spend and excluded products, and there is at most one per refill cycle.
 - **Due for refill page.** Lists every customer who is almost out, including customers without an email address, and shows why someone is not being emailed.
+- **Send by hand.** Turn off automatic emails if you prefer, and use **Send email now** (and **Send follow-up now**) on the Due page, one customer at a time. Manual sends go through the same checks and are never sent twice or to anyone who unsubscribed.
 - **WhatsApp button.** Opens WhatsApp (wa.me) with a prefilled message and reorder link for one customer at a time. You send it yourself; AlmostOut does not send messages.
 - **Past-order scan.** Finds customers from the last 180 days who are due now. They are listed on the Due page and never emailed automatically.
 - **Manual consent.** Record that one customer agreed, with the date and how they agreed.
@@ -85,6 +86,7 @@ Open **AlmostOut → Dashboard** and follow the setup checklist:
 
 | Setting | Default | Notes |
 |---|---|---|
+| Automatic emails | On | When off, nothing is emailed automatically; send from the Due for refill page. Follow-ups are then sent by hand too. |
 | Remind this many days before they run out | 3 | |
 | Combine items running out within (days) | 7 | Products due close together go into one email. |
 | Reminders go to | Every customer, unless they unsubscribe | Or "Only customers who tick a box at checkout". Changing it updates reminders not yet sent. |
@@ -113,7 +115,7 @@ A zip built as above is safe to install on a real site. Before you do:
 - **Back up the site** (files and database).
 - **Check the versions:** WordPress 6.5+, WooCommerce 9.0+, PHP 7.4+.
 - **Nothing is emailed straight away.** Reminders are only created for orders completed *after* activation, and only for products with refill days. Old orders are only looked at if you run the scan, and scanned customers are never emailed automatically.
-- **Real customers will get emails** once you set refill days and the reminder email is on.
+- **Real customers will get emails** once you set refill days and the reminder email is on. To stay fully in control, turn off **Automatic emails** and send each reminder yourself with **Send email now** on the Due for refill page.
   - To try it on yourself first, switch **Reminders go to** to *Only customers who tick a box at checkout*.
   - Then set refill days on one product and place an order with your own email, ticking the box.
   - Mark the order **Completed**. Use a short refill period (for example 4 days) to see the reminder soon. Or open **WooCommerce → Status → Scheduled Actions**, search for `almostout_send_reminder`, and run the action.

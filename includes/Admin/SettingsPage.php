@@ -60,7 +60,7 @@ final class SettingsPage {
 	 */
 	public function sanitize( $input ) {
 		$input = is_array( $input ) ? $input : array();
-		foreach ( array( 'followup_enabled', 'delete_data_on_uninstall' ) as $key ) {
+		foreach ( array( 'auto_send', 'followup_enabled', 'delete_data_on_uninstall' ) as $key ) {
 			$input[ $key ] = ! empty( $input[ $key ] );
 		}
 		if ( ! isset( $input['coupon_excluded_products'] ) ) {
@@ -162,6 +162,7 @@ final class SettingsPage {
 				<h2><?php esc_html_e( 'Reminders', 'almostout' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<?php
+					$this->checkbox_row( $s, 'auto_send', __( 'Automatic emails', 'almostout' ), __( 'Send reminder and follow-up emails automatically. When off, nothing is emailed automatically: send them yourself, one customer at a time, from the Due for refill page.', 'almostout' ) );
 					$this->number_row( $s, 'reminder_days_before', __( 'Remind customers this many days before they run out', 'almostout' ), __( 'Set how long one unit lasts on each product ("Refill days per unit"). The run-out date is the order completed date plus refill days times quantity.', 'almostout' ), array( 'max' => '60' ) );
 					$this->number_row( $s, 'group_window_days', __( 'Combine items running out within (days)', 'almostout' ), __( 'Products the same customer runs out of within this many days are combined into one email.', 'almostout' ), array( 'max' => '30' ) );
 					?>

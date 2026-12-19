@@ -33,6 +33,7 @@ It is about the customer's supply, never your stock levels.
 * One-click unsubscribe in every email, including the List-Unsubscribe header.
 * Optional follow-up email with a single-use coupon, only for customers who have not reordered. The coupon only works for their email address, expires, and supports a minimum spend and excluded products.
 * "Due for refill" page listing every customer who is almost out, including customers without an email address.
+* Send by hand: turn off automatic emails and use "Send email now" on the Due for refill page, one customer at a time. The same checks apply, and an email is never sent twice.
 * "Message on WhatsApp" button: opens WhatsApp with a prefilled message for one customer at a time. You send it yourself. Hidden for customers who unsubscribed.
 * Scan of the last 180 days of orders to find customers who are due now. They are listed, never emailed automatically.
 * Record consent for one customer at a time, with the date and how they agreed.
@@ -90,6 +91,10 @@ They are listed on the Due for refill page. If they have a phone number and have
 = How is "bought again" detected? =
 
 A later paid order (processing or completed) from the same email address that contains the same product.
+
+= Can I send reminders myself instead of automatically? =
+
+Yes. Untick "Automatic emails" in AlmostOut → Settings. Nothing is then emailed automatically, and each row on the Due for refill page gets a "Send email now" button (and "Send follow-up now" when the follow-up coupon is on). You can also send to customers found by the past-order scan this way. Customers who unsubscribed can never be emailed.
 
 = Can a reminder be sent twice? =
 
