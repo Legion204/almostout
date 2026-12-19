@@ -100,7 +100,7 @@ final class TestEmail {
 		$sent = $email->trigger(
 			array(
 				'recipient'       => $recipient,
-				'first_name'      => $user->first_name ? $user->first_name : $user->display_name,
+				'first_name'      => $user->exists() ? ( $user->first_name ? $user->first_name : $user->display_name ) : '',
 				'items'           => self::sample_items(),
 				'reorder_url'     => home_url( '/' ),
 				'unsubscribe_url' => home_url( '/' ),
@@ -124,6 +124,7 @@ final class TestEmail {
 			array(
 				'limit'        => 2,
 				'status'       => 'publish',
+				'stock_status' => 'instock',
 				'return'       => 'ids',
 				'meta_key'     => RefillFields::META_KEY, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Admin-only, limit 2.
 				'meta_value'   => '0', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Admin-only, limit 2.

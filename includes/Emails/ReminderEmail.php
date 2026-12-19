@@ -134,12 +134,50 @@ class ReminderEmail extends \WC_Email {
 	}
 
 	/**
+	 * Fill placeholders. Without a first name, the name is left out of the sentence:
+	 * "{first_name}, running low?" becomes "Running low?" and "Hi {first_name}," becomes "Hi,".
+	 *
+	 * @param mixed $text   Text with placeholders.
+	 * @return string
+	 */
+	public function format_string( $text ) {
+		$text = (string) $text;
+		if ( isset( $this->placeholders['{first_name}'] ) && '' === $this->placeholders['{first_name}'] ) {
+			$text = self::drop_first_name( $text );
+		}
+		return parent::format_string( $text );
+	}
+
+	/**
+	 * Remove {first_name} and the punctuation that only made sense with a name.
+	 *
+	 * @param string $text Text with placeholders.
+	 * @return string
+	 */
+	public static function drop_first_name( $text ) {
+		if ( false === strpos( $text, '{first_name}' ) ) {
+			return $text;
+		}
+		// At the start of the text or of a sentence: drop it with its comma, then capitalise.
+		$text = preg_replace_callback(
+			'/(^|[.!?]\s+)\{first_name\}[,:]?\s*(\p{Ll})?/u',
+			static function ( $m ) {
+				$letter = isset( $m[2] ) ? $m[2] : '';
+				return $m[1] . ( function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $letter, 'UTF-8' ) : strtoupper( $letter ) );
+			},
+			$text
+		);
+		// Anywhere else ("Hi {first_name},"): drop it with the space before it.
+		return preg_replace( '/[ \t]*\{first_name\}/u', '', $text );
+	}
+
+	/**
 	 * Fill placeholders from the current data.
 	 */
 	protected function set_placeholders() {
 		$names = wp_list_pluck( $this->almostout_data['items'], 'name' );
 
-		$this->placeholders['{first_name}'] = '' !== $this->almostout_data['first_name'] ? $this->almostout_data['first_name'] : __( 'there', 'almostout' );
+		$this->placeholders['{first_name}'] = (string) $this->almostout_data['first_name'];
 		$this->placeholders['{products}']   = self::product_list( $names );
 		$this->placeholders['{discount}']   = (string) $this->almostout_data['coupon_amount'];
 	}
@@ -174,7 +212,7 @@ class ReminderEmail extends \WC_Email {
 	 * @return array
 	 */
 	protected function normalize( array $data ) {
-		$data  = wp_parse_args(
+		$data               = wp_parse_args(
 			$data,
 			array(
 				'recipient'       => '',
@@ -187,6 +225,8 @@ class ReminderEmail extends \WC_Email {
 				'coupon_amount'   => '',
 			)
 		);
+		$data['first_name'] = trim( wp_strip_all_tags( (string) $data['first_name'] ) );
+
 		$items = array();
 		foreach ( (array) $data['items'] as $row ) {
 			if ( isset( $row['product'] ) && $row['product'] instanceof \WC_Product ) {
