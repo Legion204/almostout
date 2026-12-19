@@ -293,6 +293,27 @@ class DueTable extends \WP_List_Table {
 	}
 
 	/**
+	 * A status badge. The text carries the meaning; the colour only repeats it.
+	 *
+	 * @param string $text Text.
+	 * @param string $tone success|info|warning|error|neutral.
+	 * @return string
+	 */
+	private static function badge( $text, $tone ) {
+		return '<span class="almostout-badge is-' . esc_attr( $tone ) . '">' . esc_html( $text ) . '</span>';
+	}
+
+	/**
+	 * A muted detail line under a badge.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function detail( $text ) {
+		return '<br><span class="almostout-muted">' . esc_html( $text ) . '</span>';
+	}
+
+	/**
 	 * What happened to the email, or why none goes out.
 	 *
 	 * @param object $row Row.
@@ -302,44 +323,47 @@ class DueTable extends \WP_List_Table {
 		switch ( $row->reminder_state ) {
 			case Reminders::STATE_SENT:
 				/* translators: %s: date */
-				$text = sprintf( __( 'Sent %s', 'almostout' ), self::date( $row->reminder_sent_at ) );
+				$out = self::badge( sprintf( __( 'Sent %s', 'almostout' ), self::date( $row->reminder_sent_at ) ), 'success' );
 				if ( Reminders::STATE_SENT === $row->followup_state ) {
 					/* translators: %s: date */
-					$text .= ' · ' . sprintf( __( 'follow-up sent %s', 'almostout' ), self::date( $row->followup_sent_at ) );
+					$out .= self::detail( sprintf( __( 'Follow-up sent %s', 'almostout' ), self::date( $row->followup_sent_at ) ) );
 				} elseif ( Reminders::STATE_SCHEDULED === $row->followup_state ) {
 					/* translators: %s: date */
-					$text .= ' · ' . sprintf( __( 'follow-up planned %s', 'almostout' ), self::date( $row->followup_at ) );
+					$out .= self::detail( sprintf( __( 'Follow-up planned for %s', 'almostout' ), self::date( $row->followup_at ) ) );
 				} elseif ( Reminders::STATE_NEEDS_REVIEW === $row->followup_state ) {
-					return esc_html( $text ) . '<br><strong>' . esc_html__( 'Follow-up needs review:', 'almostout' ) . '</strong> <span class="almostout-muted">' . esc_html__( 'sending was interrupted. Did it arrive?', 'almostout' ) . '</span><br>' . Review::buttons( (int) $row->id, 'followup' );
+					$out .= '<br>' . self::badge( __( 'Follow-up needs review', 'almostout' ), 'warning' ) . self::detail( __( 'Sending was interrupted. Did it arrive?', 'almostout' ) ) . '<br>' . Review::buttons( (int) $row->id, 'followup' );
 				}
-				return esc_html( $text );
+				return $out;
 			case Reminders::STATE_SCHEDULED:
 				/* translators: %s: date */
-				return esc_html( sprintf( __( 'Planned for %s', 'almostout' ), self::date( $row->remind_at ) ) );
+				return self::badge( sprintf( __( 'Planned for %s', 'almostout' ), self::date( $row->remind_at ) ), 'info' );
 			case Reminders::STATE_CLAIMED:
-				return esc_html__( 'Sending…', 'almostout' );
+				return self::badge( __( 'Sending…', 'almostout' ), 'info' );
 			case Reminders::STATE_NEEDS_REVIEW:
-				return '<strong>' . esc_html__( 'Needs review', 'almostout' ) . '</strong><br><span class="almostout-muted">' . esc_html__( 'Sending was interrupted. It is not retried automatically, so the customer never gets two emails. Did it arrive?', 'almostout' ) . '</span><br>' . Review::buttons( (int) $row->id, 'reminder' );
+				return self::badge( __( 'Needs review', 'almostout' ), 'warning' ) . self::detail( __( 'Sending was interrupted. It is not retried automatically, so the customer never gets two emails. Did it arrive?', 'almostout' ) ) . '<br>' . Review::buttons( (int) $row->id, 'reminder' );
 			case Reminders::STATE_CANCELLED:
-				return '<span class="almostout-muted">' . esc_html__( 'Not sent: an interrupted send was checked and did not arrive', 'almostout' ) . '</span>';
+				return self::badge( __( 'Not sent', 'almostout' ), 'neutral' ) . self::detail( __( 'An interrupted send was checked and did not arrive.', 'almostout' ) );
 			case Reminders::STATE_SKIPPED:
-				return esc_html__( 'Not sent automatically: the products were out of stock, the customer could not be emailed, or the email was turned off', 'almostout' );
+				return self::badge( __( 'Not sent', 'almostout' ), 'neutral' ) . self::detail( __( 'The products were out of stock, the customer could not be emailed, or the email was turned off.', 'almostout' ) );
 		}
 
+		$not_emailed = __( 'Not emailed', 'almostout' );
 		if ( 'scan' === $row->source ) {
-			$reason = __( 'Not emailed: found by the past-order scan', 'almostout' );
-		} elseif ( ! ContactStatus::has_email( $row ) ) {
-			$reason = __( 'Not emailed: no email address', 'almostout' );
-		} elseif ( ContactStatus::is_unsubscribed( $row ) ) {
-			$reason = __( 'Not emailed: unsubscribed', 'almostout' );
-		} elseif ( ! ContactStatus::may_contact( $row ) ) {
-			$reason = __( 'Not emailed: no consent', 'almostout' );
-		} elseif ( ! Settings::get( 'auto_send' ) ) {
-			$reason = __( 'Not sent yet: automatic emails are off', 'almostout' );
-		} else {
-			$reason = __( 'Not emailed: it was already due when consent was given', 'almostout' );
+			return self::badge( $not_emailed, 'neutral' ) . self::detail( __( 'Found by the past-order scan', 'almostout' ) );
 		}
-		return '<span class="almostout-muted">' . esc_html( $reason ) . '</span>';
+		if ( ! ContactStatus::has_email( $row ) ) {
+			return self::badge( $not_emailed, 'neutral' ) . self::detail( __( 'No email address', 'almostout' ) );
+		}
+		if ( ContactStatus::is_unsubscribed( $row ) ) {
+			return self::badge( __( 'Unsubscribed', 'almostout' ), 'error' );
+		}
+		if ( ! ContactStatus::may_contact( $row ) ) {
+			return self::badge( $not_emailed, 'neutral' ) . self::detail( __( 'Has not agreed to reminders', 'almostout' ) );
+		}
+		if ( ! Settings::get( 'auto_send' ) ) {
+			return self::badge( __( 'Not sent yet', 'almostout' ), 'warning' ) . self::detail( __( 'Automatic emails are off', 'almostout' ) );
+		}
+		return self::badge( __( 'Already due', 'almostout' ), 'neutral' ) . self::detail( __( 'It was already due when consent was given, so it is not emailed.', 'almostout' ) );
 	}
 
 	/**

@@ -153,7 +153,9 @@ final class Checklist {
 
 		echo '<div class="almostout-box almostout-checklist"><h2>' . esc_html__( 'Setup checklist', 'almostout' ) . '</h2>';
 		/* translators: 1: steps done, 2: total steps */
-		echo '<p class="almostout-muted">' . esc_html( sprintf( __( '%1$d of %2$d done.', 'almostout' ), $done, count( $items ) ) ) . '</p><ul>';
+		echo '<p class="almostout-muted">' . esc_html( sprintf( __( '%1$d of %2$d done.', 'almostout' ), $done, count( $items ) ) ) . '</p>';
+		// The text above says the same; the bar is decoration.
+		printf( '<div class="almostout-progress" aria-hidden="true"><span style="width:%d%%"></span></div><ul>', (int) round( 100 * $done / max( 1, count( $items ) ) ) );
 		foreach ( $items as $item ) {
 			printf(
 				'<li class="%1$s"><span class="dashicons %2$s" aria-hidden="true"></span> <strong>%3$s</strong>%4$s<span class="screen-reader-text"> (%5$s)</span><br><span class="almostout-muted">%6$s</span>%7$s</li>',

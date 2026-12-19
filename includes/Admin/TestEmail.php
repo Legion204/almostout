@@ -41,7 +41,8 @@ final class TestEmail {
 			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__( 'Please enter a valid email address.', 'almostout' ) . '</p></div>';
 		}
 		?>
-		<h2 id="almostout-test-email"><?php esc_html_e( 'Send a test email', 'almostout' ); ?></h2>
+		<div class="almostout-box" id="almostout-test-email">
+		<h2><?php esc_html_e( 'Send a test email', 'almostout' ); ?></h2>
 		<p><?php esc_html_e( 'Sends a sample refill reminder so you can see what customers receive. The links in a test email do not work.', 'almostout' ); ?></p>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>" />
@@ -59,6 +60,7 @@ final class TestEmail {
 				?>
 			</p>
 		</form>
+		</div>
 		<?php
 	}
 

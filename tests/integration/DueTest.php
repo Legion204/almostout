@@ -258,7 +258,7 @@ class DueTest extends TestCase {
 		$this->assertStringContainsString( 'Message on WhatsApp', $html );
 		$this->assertStringContainsString( 'Planned for', $html );
 		$this->assertStringContainsString( 'Karim', $html );
-		$this->assertStringContainsString( 'Not emailed: no email address', $html );
+		$this->assertStringContainsString( 'No email address', $html );
 		$this->assertStringContainsString( 'Needs consent first', $html );
 		$this->assertStringContainsString( 'action=consent', $html );
 	}

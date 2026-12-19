@@ -87,7 +87,8 @@ final class DuePage {
 		$table = new DueTable();
 		$table->prepare_items();
 
-		echo '<div class="wrap almostout"><h1 class="wp-heading-inline">' . esc_html__( 'Due for refill', 'almostout' ) . '</h1><hr class="wp-header-end">';
+		echo '<div class="wrap almostout">';
+		Header::render( self::SLUG, __( 'Due for refill', 'almostout' ) );
 		self::print_flash();
 		echo '<p class="description">' . esc_html__( 'Customers who are almost out of something they bought from you. Email reminders go out automatically, never to customers who unsubscribed. You can also message customers on WhatsApp yourself, one at a time.', 'almostout' ) . '</p>';
 		$this->render_scan_box();
@@ -116,7 +117,7 @@ final class DuePage {
 	 */
 	private function render_scan_box() {
 		$state = Scan::state();
-		echo '<div class="almostout-box">';
+		echo '<div class="almostout-box almostout-scan">';
 		if ( 'running' === $state['status'] ) {
 			echo '<p><strong>' . esc_html__( 'Scanning past orders…', 'almostout' ) . '</strong> ';
 			/* translators: %s: number of orders */

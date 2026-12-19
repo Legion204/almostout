@@ -148,7 +148,7 @@ final class SettingsPage {
 		$currency = get_woocommerce_currency_symbol();
 		?>
 		<div class="wrap almostout">
-			<h1><?php esc_html_e( 'AlmostOut settings', 'almostout' ); ?></h1>
+			<?php Header::render( self::SLUG, __( 'AlmostOut settings', 'almostout' ) ); ?>
 			<p><?php esc_html_e( '"Almost out" means your customer is running low on a product they bought from you. It has nothing to do with your store stock.', 'almostout' ); ?></p>
 			<?php settings_errors(); ?>
 			<?php if ( get_option( \AlmostOut\Emails\ReminderEmail::HEADER_DROPPED_OPTION ) ) : ?>
@@ -156,9 +156,28 @@ final class SettingsPage {
 					<?php esc_html_e( 'Your site sends email with PHP mail(), which cannot carry the one-click unsubscribe headers that Gmail and other mail apps use, so AlmostOut leaves them out. Every reminder still contains a working unsubscribe link. To add the headers, send email through SMTP (for example with an SMTP plugin).', 'almostout' ); ?>
 				</p></div>
 			<?php endif; ?>
+			<nav class="almostout-jump" aria-label="<?php esc_attr_e( 'Settings sections', 'almostout' ); ?>">
+				<?php
+				$jump  = array(
+					'reminders'  => __( 'Reminders', 'almostout' ),
+					'audience'   => __( 'Who gets reminders', 'almostout' ),
+					'followup'   => __( 'Follow-up coupon', 'almostout' ),
+					'whatsapp'   => __( 'WhatsApp', 'almostout' ),
+					'savings'    => __( 'Ad savings estimate', 'almostout' ),
+					'data'       => __( 'Data', 'almostout' ),
+					'test-email' => __( 'Send a test email', 'almostout' ),
+				);
+				$links = array();
+				foreach ( $jump as $anchor => $label ) {
+					$links[] = '<a href="#almostout-' . esc_attr( $anchor ) . '">' . esc_html( $label ) . '</a>';
+				}
+				echo implode( ' | ', $links ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each link escaped above.
+				?>
+			</nav>
 			<form method="post" action="options.php">
 				<?php settings_fields( self::GROUP ); ?>
 
+				<div class="almostout-box" id="almostout-reminders">
 				<h2><?php esc_html_e( 'Reminders', 'almostout' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<?php
@@ -167,7 +186,9 @@ final class SettingsPage {
 					$this->number_row( $s, 'group_window_days', __( 'Combine items running out within (days)', 'almostout' ), __( 'Products the same customer runs out of within this many days are combined into one email.', 'almostout' ), array( 'max' => '30' ) );
 					?>
 				</table>
+				</div>
 
+				<div class="almostout-box" id="almostout-audience">
 				<h2><?php esc_html_e( 'Who gets reminders', 'almostout' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
@@ -187,7 +208,9 @@ final class SettingsPage {
 					$this->textarea_row( $s, 'consent_text', __( 'Checkout text (only customers who agree)', 'almostout' ), __( 'An unticked checkbox at checkout. Customers who do not tick it never get automatic reminders. The exact text is saved with each order.', 'almostout' ) );
 					?>
 				</table>
+				</div>
 
+				<div class="almostout-box" id="almostout-followup">
 				<h2><?php esc_html_e( 'Follow-up coupon', 'almostout' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<?php
@@ -243,12 +266,16 @@ final class SettingsPage {
 						</td>
 					</tr>
 				</table>
+				</div>
 
+				<div class="almostout-box" id="almostout-whatsapp">
 				<h2><?php esc_html_e( 'WhatsApp', 'almostout' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<?php $this->textarea_row( $s, 'whatsapp_message', __( 'Prefilled message', 'almostout' ), __( 'Placeholders: {first_name}, {products}, {reorder_link}, {store_name}. Messages open in WhatsApp for you to send yourself, one customer at a time.', 'almostout' ) ); ?>
 				</table>
+				</div>
 
+				<div class="almostout-box" id="almostout-savings">
 				<h2><?php esc_html_e( 'Ad savings estimate', 'almostout' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<?php
@@ -261,15 +288,17 @@ final class SettingsPage {
 					$this->number_row( $s, 'cost_per_whatsapp', sprintf( __( 'Cost per WhatsApp message (%s)', 'almostout' ), $currency ), __( 'Optional.', 'almostout' ), array( 'step' => 'any' ) );
 					?>
 				</table>
+				</div>
 
+				<div class="almostout-box" id="almostout-data">
 				<h2><?php esc_html_e( 'Data', 'almostout' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<?php $this->checkbox_row( $s, 'delete_data_on_uninstall', __( 'Uninstall', 'almostout' ), __( 'Delete all AlmostOut data when the plugin is deleted: reminders, contacts, statistics, settings, refill days on products and AlmostOut coupons. Orders are never changed.', 'almostout' ) ); ?>
 				</table>
+				</div>
 
 				<?php submit_button(); ?>
 			</form>
-			<hr />
 			<?php TestEmail::render_form(); ?>
 		</div>
 		<?php

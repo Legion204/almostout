@@ -208,7 +208,7 @@ class ManualSendTest extends TestCase {
 		$html = ob_get_clean();
 
 		$this->assertSame( 1, substr_count( $html, 'Send email now' ) );
-		$this->assertStringContainsString( 'automatic emails are off', $html );
+		$this->assertStringContainsString( 'Automatic emails are off', $html );
 		$this->assertStringContainsString( 'Unsubscribed', $html );
 	}
 

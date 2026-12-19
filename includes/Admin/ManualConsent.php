@@ -115,7 +115,8 @@ final class ManualConsent {
 	 */
 	public static function render( $contact_id ) {
 		$contact = ( new Contacts() )->find( (int) $contact_id );
-		echo '<div class="wrap almostout"><h1>' . esc_html__( 'Record consent', 'almostout' ) . '</h1>';
+		echo '<div class="wrap almostout">';
+		Header::render( DuePage::SLUG, __( 'Record consent', 'almostout' ) );
 		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ) . '">&larr; ' . esc_html__( 'Back to Due for refill', 'almostout' ) . '</a></p>';
 		if ( ! $contact ) {
 			echo '<div class="notice notice-error"><p>' . esc_html__( 'Customer not found.', 'almostout' ) . '</p></div></div>';
@@ -124,13 +125,15 @@ final class ManualConsent {
 		$name = trim( $contact->first_name . ' ' . $contact->last_name );
 		?>
 		<p class="description"><?php esc_html_e( 'Only record consent if this customer told you they want refill reminders, for example by phone, in person or in a message. Reminders that are already due are never emailed because of this; future reminders will be.', 'almostout' ); ?></p>
+		<div class="almostout-box">
 		<table class="form-table" role="presentation">
 			<tr><th scope="row"><?php esc_html_e( 'Customer', 'almostout' ); ?></th><td><?php echo esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ); ?></td></tr>
 			<tr><th scope="row"><?php esc_html_e( 'Email', 'almostout' ); ?></th><td><?php echo esc_html( ContactStatus::has_email( $contact ) ? $contact->email : __( 'No email', 'almostout' ) ); ?></td></tr>
 			<tr><th scope="row"><?php esc_html_e( 'Phone', 'almostout' ); ?></th><td><?php echo esc_html( $contact->phone ? $contact->phone : '—' ); ?></td></tr>
 			<tr><th scope="row"><?php esc_html_e( 'Current status', 'almostout' ); ?></th><td><?php echo esc_html( DueTable::consent_text( $contact ) ); ?></td></tr>
 		</table>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		</div>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="almostout-box">
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
 			<input type="hidden" name="contact" value="<?php echo (int) $contact->id; ?>">
 			<?php wp_nonce_field( self::ACTION . '_' . (int) $contact->id ); ?>

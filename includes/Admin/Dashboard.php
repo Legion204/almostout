@@ -106,7 +106,8 @@ final class Dashboard {
 		$est    = $data['savings'];
 		$pct    = (float) Settings::get( 'return_anyway_pct' );
 
-		echo '<div class="wrap almostout"><h1>' . esc_html__( 'AlmostOut – Reorder Reminders', 'almostout' ) . '</h1>';
+		echo '<div class="wrap almostout">';
+		Header::render( Menu::SLUG, __( 'AlmostOut – Reorder Reminders', 'almostout' ) );
 		Checklist::render();
 
 		// Period links.
@@ -117,6 +118,8 @@ final class Dashboard {
 				: '<a href="' . esc_url( admin_url( 'admin.php?page=' . Menu::SLUG . '&period=' . $key ) ) . '">' . esc_html( $label ) . '</a>';
 		}
 		echo '<p class="almostout-periods">' . implode( ' | ', $links ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each link escaped above.
+
+		$this->render_activity( $stats );
 
 		echo '<div class="almostout-box almostout-savings"><h2>' . esc_html__( 'Estimated ad savings', 'almostout' ) . '</h2>';
 		if ( ! $est['has_estimate'] ) {
@@ -160,38 +163,47 @@ final class Dashboard {
 		echo '<p class="almostout-muted">' . esc_html__( 'Estimated, not measured. It uses your own ad cost and your assumption about customers who would have come back anyway; change both in Settings. An order counts when the customer clicked a reminder link and ordered within 7 days in the same browser, or used an AlmostOut coupon. Cancelled and fully refunded orders are left out.', 'almostout' ) . '</p>';
 		echo '</div>';
 
-		$rows = array(
-			array( __( 'Reminder emails sent', 'almostout' ), number_format_i18n( $stats['emails'] ) ),
-			array( __( 'Follow-up emails sent', 'almostout' ), number_format_i18n( $stats['followups'] ) ),
-			array( __( 'WhatsApp messages opened', 'almostout' ), number_format_i18n( $stats['whatsapp'] ) ),
-			array( __( 'Reorder link clicks', 'almostout' ), number_format_i18n( $stats['clicks'] ) ),
-			array( __( 'Orders placed via a reminder', 'almostout' ), number_format_i18n( $stats['orders'] ) ),
+		echo '</div>';
+	}
+
+	/**
+	 * Activity figures as cards.
+	 *
+	 * @param array $stats Stats for the period.
+	 */
+	private function render_activity( $stats ) {
+		$cards = array(
+			array( __( 'Reminder emails sent', 'almostout' ), esc_html( number_format_i18n( $stats['emails'] ) ) ),
+			array( __( 'Follow-up emails sent', 'almostout' ), esc_html( number_format_i18n( $stats['followups'] ) ) ),
+			array( __( 'WhatsApp messages opened', 'almostout' ), esc_html( number_format_i18n( $stats['whatsapp'] ) ) ),
+			array( __( 'Reorder link clicks', 'almostout' ), esc_html( number_format_i18n( $stats['clicks'] ) ) ),
+			array( __( 'Orders placed via a reminder', 'almostout' ), esc_html( number_format_i18n( $stats['orders'] ) ) ),
+			array( __( 'Revenue from those orders, after refunds', 'almostout' ), self::money( $stats['revenue'] ) ),
 		);
 		?>
-		<div class="almostout-box">
-			<h2><?php esc_html_e( 'Activity', 'almostout' ); ?></h2>
-			<table class="widefat striped almostout-breakdown">
-				<tbody>
-					<?php foreach ( $rows as $row ) : ?>
-						<tr><th scope="row"><?php echo esc_html( $row[0] ); ?></th><td><?php echo esc_html( $row[1] ); ?></td></tr>
-					<?php endforeach; ?>
-					<tr><th scope="row"><?php esc_html_e( 'Revenue from those orders, after refunds', 'almostout' ); ?></th><td><?php echo self::money( $stats['revenue'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- money() is escaped. ?></td></tr>
-				</tbody>
-			</table>
-			<p class="almostout-muted"><?php esc_html_e( 'WhatsApp messages are counted when you open them; AlmostOut cannot see whether you sent them.', 'almostout' ); ?></p>
+		<h2 class="screen-reader-text"><?php esc_html_e( 'Activity', 'almostout' ); ?></h2>
+		<dl class="almostout-cards">
+			<?php foreach ( $cards as $card ) : ?>
+				<div class="almostout-card">
+					<dt><?php echo esc_html( $card[0] ); ?></dt>
+					<dd><?php echo $card[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></dd>
+				</div>
+			<?php endforeach; ?>
+		</dl>
+		<p class="almostout-muted">
 			<?php
+			esc_html_e( 'WhatsApp messages are counted when you open them; AlmostOut cannot see whether you sent them.', 'almostout' );
 			if ( $stats['other_currency_orders'] ) {
-				echo '<p class="almostout-muted">' . esc_html(
+				echo ' ' . esc_html(
 					sprintf(
 						/* translators: %d: number of orders */
 						_n( '%d order in another currency is not included in the amounts.', '%d orders in other currencies are not included in the amounts.', $stats['other_currency_orders'], 'almostout' ),
 						$stats['other_currency_orders']
 					)
-				) . '</p>';
+				);
 			}
 			?>
-		</div>
-		</div>
+		</p>
 		<?php
 	}
 }

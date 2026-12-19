@@ -1,17 +1,72 @@
+/* AlmostOut admin. Colours are the WordPress admin palette; spacing follows its 4px steps. */
+.almostout {
+	--almostout-text-muted: #646970;
+	--almostout-border: #c3c4c7;
+	--almostout-surface: #fff;
+	--almostout-accent: var(--wp-admin-theme-color, #2271b1);
+	--almostout-success: #00a32a;
+	--almostout-success-text: #007017;
+	--almostout-success-bg: #edfaef;
+	--almostout-info: #2271b1;
+	--almostout-info-bg: #f0f6fc;
+	--almostout-warning: #996800;
+	--almostout-warning-bg: #fcf9e8;
+	--almostout-error: #b32d2e;
+	--almostout-error-bg: #fcf0f1;
+	--almostout-neutral: #50575e;
+	--almostout-neutral-bg: #f0f0f1;
+	--almostout-todo: #8c8f94;
+	--almostout-box-width: 60em;
+}
+
+/* Shared pieces */
 .almostout .description { max-width: 46em; }
-.almostout .almostout-muted { color: #646970; }
+.almostout .almostout-muted { color: var(--almostout-text-muted); }
 .almostout .almostout-inline-form { display: inline; margin: 0; }
-.almostout .almostout-box { background: #fff; border: 1px solid #c3c4c7; padding: 4px 12px 12px; margin: 12px 0; max-width: 60em; }
+.almostout .almostout-box { background: var(--almostout-surface); border: 1px solid var(--almostout-border); padding: 4px 16px 16px; margin: 16px 0; max-width: var(--almostout-box-width); }
+.almostout .almostout-box > h2:first-child { margin: 12px 0 8px; }
+.almostout .almostout-box .form-table { margin-top: 0; }
+.almostout .almostout-tabs { margin-bottom: 0; }
+
+/* Status badges */
+.almostout .almostout-badge { display: inline-block; padding: 0 8px; border-radius: 2px; border: 1px solid currentColor; font-size: 12px; line-height: 20px; font-weight: 500; white-space: nowrap; }
+.almostout .almostout-badge.is-success { color: var(--almostout-success-text); background: var(--almostout-success-bg); }
+.almostout .almostout-badge.is-info { color: var(--almostout-info); background: var(--almostout-info-bg); }
+.almostout .almostout-badge.is-warning { color: var(--almostout-warning); background: var(--almostout-warning-bg); }
+.almostout .almostout-badge.is-error { color: var(--almostout-error); background: var(--almostout-error-bg); }
+.almostout .almostout-badge.is-neutral { color: var(--almostout-neutral); background: var(--almostout-neutral-bg); }
+.almostout .column-email .button,
+.almostout .column-email .almostout-inline-form { margin-top: 4px; }
+
+/* Due for refill */
 .almostout .almostout-search .search-box { margin: 0 0 8px; }
+.almostout .almostout-scan p { margin: 12px 0; }
 .almostout .wp-list-table .column-due { width: 12em; }
+.almostout .wp-list-table .column-email { width: 18em; }
 .almostout .wp-list-table .column-whatsapp { width: 13em; }
-.almostout .almostout-big { font-size: 2.2em; line-height: 1.2; margin: .3em 0; font-weight: 600; }
-.almostout .almostout-big.is-negative { color: #b32d2e; }
-.almostout .almostout-estimated { font-size: .4em; font-weight: 400; text-transform: uppercase; letter-spacing: .05em; color: #646970; vertical-align: middle; }
-.almostout .almostout-breakdown { max-width: 40em; margin-bottom: 1em; }
+
+/* Dashboard */
+.almostout .almostout-periods { margin: 16px 0 8px; }
+.almostout .almostout-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(12em, 1fr)); gap: 12px; max-width: var(--almostout-box-width); margin: 0 0 8px; }
+.almostout .almostout-card { background: var(--almostout-surface); border: 1px solid var(--almostout-border); padding: 12px 16px; }
+.almostout .almostout-card dt { color: var(--almostout-text-muted); font-size: 13px; line-height: 1.4; }
+.almostout .almostout-card dd { margin: 4px 0 0; font-size: 24px; line-height: 1.3; font-weight: 600; }
+.almostout .almostout-big { font-size: 2.2em; line-height: 1.2; margin: 8px 0; font-weight: 600; }
+.almostout .almostout-big.is-negative { color: var(--almostout-error); }
+.almostout .almostout-estimated { font-size: .4em; font-weight: 400; text-transform: uppercase; letter-spacing: .05em; color: var(--almostout-text-muted); vertical-align: middle; }
+.almostout .almostout-breakdown { max-width: 40em; margin-bottom: 16px; }
 .almostout .almostout-breakdown td { text-align: right; white-space: nowrap; }
-.almostout .almostout-breakdown .almostout-total th, .almostout .almostout-breakdown .almostout-total td { font-weight: 600; }
-.almostout .almostout-checklist ul { margin: 0 0 1em; }
-.almostout .almostout-checklist li { margin: 0 0 .8em; }
-.almostout .almostout-checklist .is-done .dashicons { color: #00a32a; }
-.almostout .almostout-checklist .is-todo .dashicons { color: #8c8f94; }
+.almostout .almostout-breakdown .almostout-total th,
+.almostout .almostout-breakdown .almostout-total td { font-weight: 600; }
+
+/* Setup checklist */
+.almostout .almostout-progress { height: 8px; background: var(--almostout-neutral-bg); max-width: 24em; margin: 0 0 16px; }
+.almostout .almostout-progress span { display: block; height: 100%; background: var(--almostout-success); }
+.almostout .almostout-checklist ul { margin: 0 0 16px; }
+.almostout .almostout-checklist li { margin: 0 0 12px; }
+.almostout .almostout-checklist .is-done .dashicons { color: var(--almostout-success); }
+.almostout .almostout-checklist .is-todo .dashicons { color: var(--almostout-todo); }
+
+/* Settings */
+.almostout .almostout-jump { margin: 16px 0 0; }
+.almostout .almostout-box[id] { scroll-margin-top: 48px; }
