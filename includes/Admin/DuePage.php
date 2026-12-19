@@ -26,6 +26,7 @@ final class DuePage {
 		add_action( 'admin_post_' . self::SCAN_ACTION, array( $this, 'handle_scan' ) );
 		( new WhatsApp() )->register();
 		( new ManualConsent() )->register();
+		( new Review() )->register();
 	}
 
 	/**

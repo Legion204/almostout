@@ -5,3 +5,13 @@
 .almostout .almostout-search .search-box { margin: 0 0 8px; }
 .almostout .wp-list-table .column-due { width: 12em; }
 .almostout .wp-list-table .column-whatsapp { width: 13em; }
+.almostout .almostout-big { font-size: 2.2em; line-height: 1.2; margin: .3em 0; font-weight: 600; }
+.almostout .almostout-big.is-negative { color: #b32d2e; }
+.almostout .almostout-estimated { font-size: .4em; font-weight: 400; text-transform: uppercase; letter-spacing: .05em; color: #646970; vertical-align: middle; }
+.almostout .almostout-breakdown { max-width: 40em; margin-bottom: 1em; }
+.almostout .almostout-breakdown td { text-align: right; white-space: nowrap; }
+.almostout .almostout-breakdown .almostout-total th, .almostout .almostout-breakdown .almostout-total td { font-weight: 600; }
+.almostout .almostout-checklist ul { margin: 0 0 1em; }
+.almostout .almostout-checklist li { margin: 0 0 .8em; }
+.almostout .almostout-checklist .is-done .dashicons { color: #00a32a; }
+.almostout .almostout-checklist .is-todo .dashicons { color: #8c8f94; }

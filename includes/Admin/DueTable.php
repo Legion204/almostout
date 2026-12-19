@@ -296,7 +296,7 @@ class DueTable extends \WP_List_Table {
 					/* translators: %s: date */
 					$text .= ' · ' . sprintf( __( 'follow-up planned %s', 'almostout' ), self::date( $row->followup_at ) );
 				} elseif ( Reminders::STATE_NEEDS_REVIEW === $row->followup_state ) {
-					$text .= ' · ' . __( 'follow-up needs review', 'almostout' );
+					return esc_html( $text ) . '<br><strong>' . esc_html__( 'Follow-up needs review:', 'almostout' ) . '</strong> <span class="almostout-muted">' . esc_html__( 'sending was interrupted. Did it arrive?', 'almostout' ) . '</span><br>' . Review::buttons( (int) $row->id, 'followup' );
 				}
 				return esc_html( $text );
 			case Reminders::STATE_SCHEDULED:
@@ -305,7 +305,9 @@ class DueTable extends \WP_List_Table {
 			case Reminders::STATE_CLAIMED:
 				return esc_html__( 'Sending…', 'almostout' );
 			case Reminders::STATE_NEEDS_REVIEW:
-				return '<strong>' . esc_html__( 'Needs review', 'almostout' ) . '</strong><br><span class="almostout-muted">' . esc_html__( 'Sending was interrupted. It is not retried automatically, so the customer never gets two emails.', 'almostout' ) . '</span>';
+				return '<strong>' . esc_html__( 'Needs review', 'almostout' ) . '</strong><br><span class="almostout-muted">' . esc_html__( 'Sending was interrupted. It is not retried automatically, so the customer never gets two emails. Did it arrive?', 'almostout' ) . '</span><br>' . Review::buttons( (int) $row->id, 'reminder' );
+			case Reminders::STATE_CANCELLED:
+				return '<span class="almostout-muted">' . esc_html__( 'Not sent: an interrupted send was checked and did not arrive', 'almostout' ) . '</span>';
 			case Reminders::STATE_SKIPPED:
 				return esc_html__( 'Not sent: the products were out of stock', 'almostout' );
 		}
