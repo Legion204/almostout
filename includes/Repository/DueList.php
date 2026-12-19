@@ -85,17 +85,16 @@ final class DueList {
 		$view                   = in_array( $args['view'], self::VIEWS, true ) ? $args['view'] : 'all';
 		list( $where, $values ) = $this->where( $view, $args['search'] );
 
-		$dir     = 'desc' === strtolower( (string) $args['order'] ) ? 'DESC' : 'ASC';
-		$order   = 'customer' === $args['orderby'] ? "c.first_name $dir, c.last_name $dir, r.id ASC" : "r.due_at $dir, r.id ASC";
-		$limit   = max( 1, (int) $args['per_page'] );
-		$offset  = ( max( 1, (int) $args['paged'] ) - 1 ) * $limit;
-		$tables  = array( Install::table( 'reminders' ), Install::table( 'contacts' ) );
-		$columns = 'r.*, c.email, c.first_name, c.last_name, c.phone, c.phone_normalized, c.consent_status, c.consent_at, c.unsubscribed_at';
+		$dir    = 'desc' === strtolower( (string) $args['order'] ) ? 'DESC' : 'ASC';
+		$order  = 'customer' === $args['orderby'] ? "c.first_name $dir, c.last_name $dir, r.id ASC" : "r.due_at $dir, r.id ASC";
+		$limit  = max( 1, (int) $args['per_page'] );
+		$offset = ( max( 1, (int) $args['paged'] ) - 1 ) * $limit;
+		$tables = array( Install::table( 'reminders' ), Install::table( 'contacts' ) );
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where holds placeholders only; $order is built from fixed strings.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built in where() from fixed fragments whose values are all placeholders; $order is chosen from fixed strings.
 		$rows  = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT $columns FROM %i r INNER JOIN %i c ON c.id = r.contact_id WHERE $where ORDER BY $order LIMIT %d OFFSET %d",
+				"SELECT r.*, c.email, c.first_name, c.last_name, c.phone, c.phone_normalized, c.consent_status, c.consent_at, c.unsubscribed_at FROM %i r INNER JOIN %i c ON c.id = r.contact_id WHERE $where ORDER BY $order LIMIT %d OFFSET %d",
 				array_merge( $tables, $values, array( $limit, $offset ) )
 			)
 		);

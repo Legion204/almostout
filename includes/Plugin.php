@@ -46,6 +46,7 @@ final class Plugin {
 		( new Frontend\PendingCoupon() )->register();
 		( new Attribution() )->register();
 		( new Scan() )->register();
+		( new Privacy() )->register();
 		add_filter( 'woocommerce_email_classes', array( __CLASS__, 'register_emails' ) );
 
 		if ( is_admin() ) {

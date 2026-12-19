@@ -251,7 +251,7 @@ final class SettingsPage {
 
 				<h2><?php esc_html_e( 'Data', 'almostout' ); ?></h2>
 				<table class="form-table" role="presentation">
-					<?php $this->checkbox_row( $s, 'delete_data_on_uninstall', __( 'Uninstall', 'almostout' ), __( 'Delete all AlmostOut data (reminders, contacts, statistics and settings) when the plugin is deleted', 'almostout' ) ); ?>
+					<?php $this->checkbox_row( $s, 'delete_data_on_uninstall', __( 'Uninstall', 'almostout' ), __( 'Delete all AlmostOut data when the plugin is deleted: reminders, contacts, statistics, settings, refill days on products and AlmostOut coupons. Orders are never changed.', 'almostout' ) ); ?>
 				</table>
 
 				<?php submit_button(); ?>

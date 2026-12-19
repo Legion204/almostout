@@ -227,22 +227,25 @@ final class Reminders {
 		$col = 'followup' === $kind ? 'followup_state' : 'reminder_state';
 		$set = array( $col => $to ) + $extra + array( 'updated_at' => $this->now() );
 
+		// Only "%i = %s" / "%i = NULL" fragments are joined below: column names go through %i and every value is a placeholder.
 		$sql_set = array();
 		$values  = array( $this->t( 'reminders' ) );
 		foreach ( $set as $column => $value ) {
+			$values[] = (string) $column;
 			if ( null === $value ) {
-				$sql_set[] = '`' . preg_replace( '/[^a-z_]/', '', $column ) . '` = NULL';
+				$sql_set[] = '%i = NULL';
 				continue;
 			}
-			$sql_set[] = '`' . preg_replace( '/[^a-z_]/', '', $column ) . '` = %s';
+			$sql_set[] = '%i = %s';
 			$values[]  = $value;
 		}
 		$values[] = $id;
+		$values[] = $col;
 		$values[] = $from;
+		$query    = 'UPDATE %i SET ' . implode( ', ', $sql_set ) . " WHERE id = %d AND status = 'open' AND %i = %s";
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Column names are whitelisted characters; every value is a placeholder.
-		$result = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET ' . implode( ', ', $sql_set ) . " WHERE id = %d AND status = 'open' AND `$col` = %s", $values ) );
-		// phpcs:enable
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $query is built from fixed placeholder fragments only (see above).
+		$result = $wpdb->query( $wpdb->prepare( $query, $values ) );
 		return 1 === $result;
 	}
 
@@ -279,8 +282,8 @@ final class Reminders {
 		$cutoff = gmdate( 'Y-m-d H:i:s', time() - $minutes * MINUTE_IN_SECONDS );
 		$marked = array();
 		foreach ( array( 'reminder', 'followup' ) as $kind ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $kind is a fixed literal.
-			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE {$kind}_state = %s AND {$kind}_claimed_at < %s", $this->t( 'reminders' ), self::STATE_CLAIMED, $cutoff ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+			$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE %i = %s AND %i < %s', $this->t( 'reminders' ), $kind . '_state', self::STATE_CLAIMED, $kind . '_claimed_at', $cutoff ) );
 			foreach ( $ids as $id ) {
 				if ( $this->transition_any_status( (int) $id, $kind, self::STATE_CLAIMED, self::STATE_NEEDS_REVIEW ) ) {
 					$marked[] = (int) $id;
@@ -318,8 +321,8 @@ final class Reminders {
 	private function transition_any_status( $id, $kind, $from, $to ) {
 		global $wpdb;
 		$col = 'followup' === $kind ? 'followup_state' : 'reminder_state';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $col is a fixed literal.
-		return 1 === $wpdb->query( $wpdb->prepare( "UPDATE %i SET `$col` = %s, updated_at = %s WHERE id = %d AND `$col` = %s", $this->t( 'reminders' ), $to, $this->now(), $id, $from ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		return 1 === $wpdb->query( $wpdb->prepare( 'UPDATE %i SET %i = %s, updated_at = %s WHERE id = %d AND %i = %s', $this->t( 'reminders' ), $col, $to, $this->now(), $id, $col, $from ) );
 	}
 
 	/**
