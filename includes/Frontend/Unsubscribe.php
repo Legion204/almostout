@@ -89,6 +89,7 @@ final class Unsubscribe {
 			return 'invalid';
 		}
 		$contacts->unsubscribe( $contact_id );
+		\AlmostOut\Scheduler::instance()->schedule_contact( (int) $contact_id );
 		Events::log( Events::UNSUBSCRIBED, array( 'contact_id' => $contact_id ) );
 		/**
 		 * Fires after a contact unsubscribed.

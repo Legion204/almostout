@@ -85,15 +85,6 @@ final class Checklist {
 				'link'     => __( 'Go to products', 'almostout' ),
 			),
 			array(
-				'key'      => 'consent',
-				'done'     => (bool) Settings::get( 'consent_enabled' ),
-				'optional' => false,
-				'label'    => __( 'Show the reminder checkbox at checkout', 'almostout' ),
-				'help'     => __( 'Customers must tick it before they get reminder emails.', 'almostout' ),
-				'url'      => $settings,
-				'link'     => __( 'Open settings', 'almostout' ),
-			),
-			array(
 				'key'      => 'email_enabled',
 				'done'     => self::reminder_email_enabled(),
 				'optional' => false,

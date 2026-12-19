@@ -170,13 +170,12 @@ class DashboardTest extends TestCase {
 
 	public function test_checklist_reflects_real_state() {
 		update_option( 'woocommerce_almostout_reminder_settings', array( 'enabled' => 'no' ) );
-		Settings::update( array( 'consent_enabled' => false, 'ad_cost' => '' ) );
+		Settings::update( array( 'ad_cost' => '' ) );
 		$this->reload_emails();
 		$done = wp_list_pluck( Checklist::items(), 'done', 'key' );
 		$this->assertSame(
 			array(
 				'refill_days'   => false,
-				'consent'       => false,
 				'email_enabled' => false,
 				'test_email'    => false,
 				'ad_cost'       => false,
@@ -187,14 +186,12 @@ class DashboardTest extends TestCase {
 		$this->assertFalse( Checklist::required_done() );
 
 		$this->make_product( array( 'refill_days' => 30 ) );
-		Settings::update( array( 'consent_enabled' => true ) );
 		update_option( 'woocommerce_almostout_reminder_settings', array( 'enabled' => 'yes' ) );
 		$this->reload_emails();
 		update_option( TestEmail::SENT_OPT, time() );
 
 		$done = wp_list_pluck( Checklist::items(), 'done', 'key' );
 		$this->assertTrue( $done['refill_days'] );
-		$this->assertTrue( $done['consent'] );
 		$this->assertTrue( $done['email_enabled'] );
 		$this->assertTrue( $done['test_email'] );
 		$this->assertFalse( $done['ad_cost'] );

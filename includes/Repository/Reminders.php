@@ -445,6 +445,17 @@ final class Reminders {
 	}
 
 	/**
+	 * IDs of open live reminders that have not been sent yet.
+	 *
+	 * @return int[]
+	 */
+	public function unsent_live_ids() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE status = 'open' AND source = 'live' AND reminder_state IN ('none','scheduled') ORDER BY id", $this->t( 'reminders' ) ) ) );
+	}
+
+	/**
 	 * Open reminders of a contact (for scheduling after consent is recorded).
 	 *
 	 * @param int $contact_id Contact ID.

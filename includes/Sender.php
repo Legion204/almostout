@@ -306,6 +306,7 @@ final class Sender {
 			'reorder_url'     => $link ? Urls::reorder( $link['token'] ) : home_url( '/' ),
 			'unsubscribe_url' => $unsub ? Urls::unsubscribe( $unsub ) : '',
 			'reminder_id'     => (int) $reminder->id,
+			'consented'       => ContactStatus::has_consent( $contact ),
 		);
 	}
 }

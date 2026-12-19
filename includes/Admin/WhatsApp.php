@@ -102,7 +102,7 @@ final class WhatsApp {
 		}
 		$contact = ( new Contacts() )->find( (int) $reminder->contact_id );
 		if ( ! ContactStatus::can_whatsapp( $contact ) ) {
-			return new \WP_Error( 'almostout_no_whatsapp', __( 'This customer has not agreed to reminders, has unsubscribed, or has no usable phone number.', 'almostout' ) );
+			return new \WP_Error( 'almostout_no_whatsapp', __( 'This customer unsubscribed, has not agreed to reminders, or has no usable phone number.', 'almostout' ) );
 		}
 
 		$names = array();

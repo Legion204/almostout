@@ -13,6 +13,14 @@ namespace AlmostOut\Tests;
 abstract class TestCase extends \WP_UnitTestCase {
 
 	/**
+	 * Most tests were written for opt-in mode; OptOutTest covers the default opt-out mode.
+	 */
+	public function set_up() {
+		parent::set_up();
+		\AlmostOut\Settings::update( array( 'consent_mode' => 'opt_in' ) );
+	}
+
+	/**
 	 * Create a simple product.
 	 *
 	 * @param array $props Extra props: refill_days, price, stock_status.

@@ -60,7 +60,7 @@ final class SettingsPage {
 	 */
 	public function sanitize( $input ) {
 		$input = is_array( $input ) ? $input : array();
-		foreach ( array( 'consent_enabled', 'followup_enabled', 'delete_data_on_uninstall' ) as $key ) {
+		foreach ( array( 'followup_enabled', 'delete_data_on_uninstall' ) as $key ) {
 			$input[ $key ] = ! empty( $input[ $key ] );
 		}
 		if ( ! isset( $input['coupon_excluded_products'] ) ) {
@@ -167,11 +167,23 @@ final class SettingsPage {
 					?>
 				</table>
 
-				<h2><?php esc_html_e( 'Checkout consent', 'almostout' ); ?></h2>
+				<h2><?php esc_html_e( 'Who gets reminders', 'almostout' ); ?></h2>
 				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Reminders go to', 'almostout' ); ?></th>
+						<td>
+							<fieldset>
+								<legend class="screen-reader-text"><?php esc_html_e( 'Reminders go to', 'almostout' ); ?></legend>
+								<label><input type="radio" name="<?php echo esc_attr( Settings::OPTION ); ?>[consent_mode]" value="opt_out" <?php checked( 'opt_in' !== $s['consent_mode'] ); ?>> <?php esc_html_e( 'Every customer, unless they unsubscribe', 'almostout' ); ?></label><br>
+								<label><input type="radio" name="<?php echo esc_attr( Settings::OPTION ); ?>[consent_mode]" value="opt_in" <?php checked( 'opt_in', $s['consent_mode'] ); ?>> <?php esc_html_e( 'Only customers who tick a box at checkout to agree', 'almostout' ); ?></label>
+								<p class="description"><?php esc_html_e( 'Customers who unsubscribe never get reminder emails, in either mode. Some countries (for example in the EU and the UK) require customers to agree first, with limited exceptions for existing customers. Check what applies to your store.', 'almostout' ); ?></p>
+								<p class="description"><?php esc_html_e( 'Changing this updates the reminders that are not sent yet. Customers whose run-out date has already passed, and customers found by the past-order scan, are never emailed automatically.', 'almostout' ); ?></p>
+							</fieldset>
+						</td>
+					</tr>
 					<?php
-					$this->checkbox_row( $s, 'consent_enabled', __( 'Consent checkbox', 'almostout' ), __( 'Show an optional, unticked checkbox at checkout', 'almostout' ) );
-					$this->textarea_row( $s, 'consent_text', __( 'Checkbox text', 'almostout' ), __( 'Customers who do not tick this box never get automatic reminders. The exact text is saved with each order.', 'almostout' ) );
+					$this->textarea_row( $s, 'optout_text', __( 'Checkout text (every customer)', 'almostout' ), __( 'An unticked checkbox at checkout. Customers who tick it are unsubscribed.', 'almostout' ) );
+					$this->textarea_row( $s, 'consent_text', __( 'Checkout text (only customers who agree)', 'almostout' ), __( 'An unticked checkbox at checkout. Customers who do not tick it never get automatic reminders. The exact text is saved with each order.', 'almostout' ) );
 					?>
 				</table>
 

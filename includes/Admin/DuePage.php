@@ -88,7 +88,7 @@ final class DuePage {
 
 		echo '<div class="wrap almostout"><h1 class="wp-heading-inline">' . esc_html__( 'Due for refill', 'almostout' ) . '</h1><hr class="wp-header-end">';
 		self::print_flash();
-		echo '<p class="description">' . esc_html__( 'Customers who are almost out of something they bought from you. Email reminders go out automatically only to customers who agreed. You can message customers who agreed on WhatsApp yourself, one at a time.', 'almostout' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Customers who are almost out of something they bought from you. Email reminders go out automatically, never to customers who unsubscribed. You can also message customers on WhatsApp yourself, one at a time.', 'almostout' ) . '</p>';
 		$this->render_scan_box();
 
 		$table->views();

@@ -11,6 +11,7 @@
  * @var array     $items
  * @var string    $reorder_url
  * @var string    $unsubscribe_url
+ * @var string    $reason_text
  * @var string    $coupon_code
  * @var string    $coupon_expires
  * @var string    $coupon_amount
@@ -42,6 +43,9 @@ if ( $additional_content ) {
 }
 
 if ( ! empty( $unsubscribe_url ) ) {
+	if ( ! empty( $reason_text ) ) {
+		echo esc_html( $reason_text ) . "\n";
+	}
 	echo esc_html__( 'Unsubscribe from reminders:', 'almostout' ) . "\n" . esc_url_raw( $unsubscribe_url ) . "\n\n";
 }
 

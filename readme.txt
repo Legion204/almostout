@@ -19,21 +19,21 @@ It is about the customer's supply, never your stock levels.
 **How it works**
 
 1. Set "Refill days" on a product: how many days one unit usually lasts. Variations can have their own value.
-2. At checkout, customers tick a box to agree to refill reminders (classic and block checkout).
-3. When the order is completed, AlmostOut works out when they will run out and emails them a few days before.
+2. When an order is completed, AlmostOut works out when the customer will run out and emails them a few days before.
+3. Every email has a one-click unsubscribe link, and customers can tick "Do not send me refill reminders" at checkout. Customers who unsubscribe never get reminder emails.
 4. The reorder link adds the products to their cart, keeps anything already there and skips anything unavailable. It never logs anyone in and shows no personal details.
 5. If they buy the product again in the meantime, the reminder for that product is cancelled.
 
 **Features**
 
 * Refill days per product, with a per-variation override.
-* Consent checkbox for classic and block checkout. Customers who do not tick it are never emailed.
+* Choose who gets reminders: every customer unless they unsubscribe (default), or only customers who tick a box at checkout to agree. Works with classic and block checkout.
 * Reminder email sent through WooCommerce, so it uses your email design. Products due around the same time are combined into one email.
 * Checks before every send: the order is still valid, the customer has not reordered, and the products are in stock.
 * One-click unsubscribe in every email, including the List-Unsubscribe header.
 * Optional follow-up email with a single-use coupon, only for customers who have not reordered. The coupon only works for their email address, expires, and supports a minimum spend and excluded products.
 * "Due for refill" page listing every customer who is almost out, including customers without an email address.
-* "Message on WhatsApp" button: opens WhatsApp with a prefilled message for one customer at a time, for customers who agreed. You send it yourself.
+* "Message on WhatsApp" button: opens WhatsApp with a prefilled message for one customer at a time. You send it yourself. Hidden for customers who unsubscribed.
 * Scan of the last 180 days of orders to find customers who are due now. They are listed, never emailed automatically.
 * Record consent for one customer at a time, with the date and how they agreed.
 * Dashboard with estimated ad savings, based on your own ad cost per order.
@@ -55,7 +55,7 @@ AlmostOut makes no requests to outside services, contains no tracking, and does 
 2. Install and activate AlmostOut.
 3. Go to AlmostOut → Dashboard and follow the setup checklist:
 	* set refill days on your products,
-	* check that the checkout box is on (AlmostOut → Settings),
+	* choose who gets reminders (AlmostOut → Settings),
 	* turn on the "AlmostOut: refill reminder" email under WooCommerce → Settings → Emails,
 	* send yourself a test email.
 
@@ -65,11 +65,19 @@ Your site must be able to send email. If test emails do not arrive, set up an SM
 
 = Who gets reminder emails? =
 
-Only customers who ticked the box at checkout, or whose consent you recorded yourself, and who have not unsubscribed. Leaving the box unticked on a later order does not remove consent given earlier.
+By default, every customer with a completed order for a product with refill days, unless they unsubscribed or ticked "Do not send me refill reminders" at checkout.
+
+If you choose "Only customers who tick a box at checkout" in Settings, only customers who ticked the box, or whose consent you recorded yourself, get reminders. Leaving the box unticked on a later order does not remove consent given earlier.
+
+Some countries, for example in the EU and the UK, require customers to agree before you email them, with limited exceptions for existing customers. Choose the setting that fits the law where you and your customers are.
+
+= What happens when a customer unsubscribes? =
+
+They never get another reminder email and the WhatsApp button is hidden for them, in both modes. Only consent you record yourself afterwards (for example, if they ask to get reminders again) turns reminders back on.
 
 = What happens with my old orders? =
 
-Nothing, unless you run the scan on the Due for refill page. The scan lists customers from the last 180 days who are due for a refill. They are never emailed automatically, even if you later record their consent.
+Nothing, unless you run the scan on the Due for refill page. The scan lists customers from the last 180 days who are due for a refill. They are never emailed automatically, in either mode, even if you later record their consent.
 
 = Do guests get reminders? =
 
@@ -77,7 +85,7 @@ Yes. Reminders work for guest orders and registered customers alike.
 
 = What if a customer has no email address? =
 
-They are listed on the Due for refill page. If they agreed to reminders and have a phone number, you can message them on WhatsApp.
+They are listed on the Due for refill page. If they have a phone number and have not unsubscribed (or, in opt-in mode, agreed to reminders), you can message them on WhatsApp.
 
 = How is "bought again" detected? =
 
@@ -97,7 +105,7 @@ Scheduled jobs are always removed. Your AlmostOut data (reminders, contacts, sta
 
 == Privacy ==
 
-AlmostOut stores, on your own site: the customer's name, email address and phone number, when and how they agreed to reminders, which products they bought and when they are expected to run out, and when reminders were sent and their links used.
+AlmostOut stores, on your own site: the customer's name, email address and phone number, when and how they agreed to or declined reminders, which products they bought and when they are expected to run out, and when reminders were sent and their links used.
 
 Nothing is sent to any other service. AlmostOut adds an exporter and an eraser to Tools → Export Personal Data and Tools → Erase Personal Data, and suggests text for your privacy policy.
 

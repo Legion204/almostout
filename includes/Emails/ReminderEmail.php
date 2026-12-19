@@ -223,6 +223,7 @@ class ReminderEmail extends \WC_Email {
 				'coupon_code'     => '',
 				'coupon_expires'  => '',
 				'coupon_amount'   => '',
+				'consented'       => null,
 			)
 		);
 		$data['first_name'] = trim( wp_strip_all_tags( (string) $data['first_name'] ) );
@@ -278,6 +279,21 @@ class ReminderEmail extends \WC_Email {
 	}
 
 	/**
+	 * Why the customer gets this email, shown above the unsubscribe link.
+	 *
+	 * @return string
+	 */
+	protected function reason_text() {
+		$consented = $this->almostout_data['consented'];
+		if ( null === $consented ) {
+			$consented = \AlmostOut\Domain\ContactStatus::MODE_OPT_IN === \AlmostOut\Domain\ContactStatus::mode();
+		}
+		return $consented
+			? __( 'You are getting this because you asked to be reminded when you might be running low.', 'almostout' )
+			: __( 'You are getting this because you ordered these products from us.', 'almostout' );
+	}
+
+	/**
 	 * Template arguments.
 	 *
 	 * @param bool $plain_text Plain text.
@@ -299,6 +315,7 @@ class ReminderEmail extends \WC_Email {
 			'coupon_expires'     => $this->almostout_data['coupon_expires'],
 			'coupon_amount'      => $this->almostout_data['coupon_amount'],
 			'additional_content' => $this->get_additional_content(),
+			'reason_text'        => $this->reason_text(),
 			'sent_to_admin'      => false,
 			'plain_text'         => $plain_text,
 			'email'              => $this,

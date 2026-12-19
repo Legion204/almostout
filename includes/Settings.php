@@ -30,8 +30,9 @@ final class Settings {
 		return array(
 			'reminder_days_before'     => 3,
 			'group_window_days'        => 7,
-			'consent_enabled'          => true,
+			'consent_mode'             => 'opt_out',
 			'consent_text'             => self::default_consent_text(),
+			'optout_text'              => self::default_optout_text(),
 			'followup_enabled'         => false,
 			'followup_days_after'      => 5,
 			'coupon_type'              => 'percent',
@@ -46,6 +47,15 @@ final class Settings {
 			'cost_per_whatsapp'        => 0,
 			'delete_data_on_uninstall' => false,
 		);
+	}
+
+	/**
+	 * Default checkout text in opt-out mode (ticking it unsubscribes).
+	 *
+	 * @return string
+	 */
+	public static function default_optout_text() {
+		return __( 'Do not send me refill reminders', 'almostout' );
 	}
 
 	/**
@@ -135,12 +145,16 @@ final class Settings {
 		$out['coupon_expiry_days']   = $int( 'coupon_expiry_days', 1, 365 );
 		$out['return_anyway_pct']    = $int( 'return_anyway_pct', 0, 100 );
 
-		foreach ( array( 'consent_enabled', 'followup_enabled', 'delete_data_on_uninstall' ) as $key ) {
+		foreach ( array( 'followup_enabled', 'delete_data_on_uninstall' ) as $key ) {
 			$out[ $key ] = isset( $input[ $key ] ) ? (bool) $input[ $key ] : (bool) $defaults[ $key ];
 		}
 
+		$out['consent_mode'] = ( isset( $input['consent_mode'] ) && 'opt_in' === $input['consent_mode'] ) ? 'opt_in' : 'opt_out';
+
 		$consent             = isset( $input['consent_text'] ) ? sanitize_textarea_field( $input['consent_text'] ) : '';
 		$out['consent_text'] = '' !== trim( $consent ) ? $consent : self::default_consent_text();
+		$optout              = isset( $input['optout_text'] ) ? sanitize_textarea_field( $input['optout_text'] ) : '';
+		$out['optout_text']  = '' !== trim( $optout ) ? $optout : self::default_optout_text();
 
 		$message                 = isset( $input['whatsapp_message'] ) ? sanitize_textarea_field( $input['whatsapp_message'] ) : '';
 		$out['whatsapp_message'] = '' !== trim( $message ) ? $message : self::default_whatsapp_message();

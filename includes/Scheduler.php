@@ -26,6 +26,7 @@ final class Scheduler {
 	const HOOK_SEND          = 'almostout_send_reminder';
 	const HOOK_FOLLOWUP      = 'almostout_send_followup';
 	const HOOK_SWEEP         = 'almostout_sweep';
+	const HOOK_RECONCILE     = 'almostout_reconcile';
 
 	/**
 	 * Singleton.
@@ -85,6 +86,9 @@ final class Scheduler {
 		add_action( 'woocommerce_order_refunded', array( $this, 'handle_partial_refund' ), 10, 1 );
 
 		add_action( 'action_scheduler_init', array( $this, 'ensure_sweep' ) );
+
+		add_action( 'update_option_' . Settings::OPTION, array( $this, 'settings_changed' ), 10, 2 );
+		add_action( self::HOOK_RECONCILE, array( $this, 'reconcile_all' ) );
 	}
 
 	/**
@@ -376,15 +380,55 @@ final class Scheduler {
 	}
 
 	/**
-	 * After consent is recorded: schedule this contact's unsent reminders that are not overdue.
+	 * After consent, an opt-out or an unsubscribe: schedule or unschedule this contact's
+	 * unsent reminders. Overdue and scanned reminders are never scheduled.
 	 *
 	 * @param int $contact_id Contact ID.
 	 */
 	public function schedule_contact( $contact_id ) {
 		foreach ( $this->reminders->open_for_contact( $contact_id ) as $reminder ) {
-			if ( 'live' === $reminder->source && Reminders::STATE_NONE === $reminder->reminder_state ) {
-				$this->maybe_schedule( (int) $reminder->id );
-			}
+			$this->recheck( $reminder );
+		}
+	}
+
+	/**
+	 * Schedule an unscheduled live reminder, or cancel a scheduled one whose customer can no
+	 * longer be emailed. A scheduled send that may still go out keeps its time (including
+	 * out-of-stock retries).
+	 *
+	 * @param object $reminder Reminder row.
+	 */
+	private function recheck( $reminder ) {
+		if ( ! $reminder || 'live' !== $reminder->source || 'open' !== $reminder->status ) {
+			return;
+		}
+		if ( Reminders::STATE_NONE === $reminder->reminder_state ) {
+			$this->maybe_schedule( (int) $reminder->id );
+		} elseif ( Reminders::STATE_SCHEDULED === $reminder->reminder_state && ! ContactStatus::can_email( $this->contacts->find( (int) $reminder->contact_id ) ) ) {
+			$this->maybe_schedule( (int) $reminder->id ); // Unschedules: the customer cannot be emailed.
+		}
+	}
+
+	/**
+	 * When the "who gets reminders" mode changes, re-check unsent reminders in the background.
+	 *
+	 * @param mixed $old_value Old settings.
+	 * @param mixed $new_value New settings.
+	 */
+	public function settings_changed( $old_value, $new_value ) {
+		$old_mode = is_array( $old_value ) && isset( $old_value['consent_mode'] ) ? $old_value['consent_mode'] : 'opt_out';
+		$new_mode = is_array( $new_value ) && isset( $new_value['consent_mode'] ) ? $new_value['consent_mode'] : 'opt_out';
+		if ( $old_mode !== $new_mode && function_exists( 'as_enqueue_async_action' ) && ! as_has_scheduled_action( self::HOOK_RECONCILE, array(), self::GROUP ) ) {
+			as_enqueue_async_action( self::HOOK_RECONCILE, array(), self::GROUP );
+		}
+	}
+
+	/**
+	 * Re-check every unsent live reminder against the current mode.
+	 */
+	public function reconcile_all() {
+		foreach ( $this->reminders->unsent_live_ids() as $reminder_id ) {
+			$this->recheck( $this->reminders->find( $reminder_id ) );
 		}
 	}
 

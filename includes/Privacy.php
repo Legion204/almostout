@@ -63,7 +63,7 @@ final class Privacy {
 		if ( ! function_exists( 'wp_add_privacy_policy_content' ) ) {
 			return;
 		}
-		$text  = '<p>' . esc_html__( 'If you tick the box at checkout (or tell us you agree), we store your name, email address, phone number, when and how you agreed, and which products you bought, so we can remind you shortly before you are likely to run out. Each reminder includes a link to unsubscribe at any time.', 'almostout' ) . '</p>';
+		$text  = '<p>' . esc_html__( 'When you order from us, we store your name, email address, phone number and which products you bought, so we can remind you shortly before you are likely to run out. If you agreed to reminders or asked not to get them, we store when and how. Each reminder includes a link to unsubscribe at any time, and you can also tick a box at checkout.', 'almostout' ) . '</p>';
 		$text .= '<p>' . esc_html__( 'We record when a reminder is sent, when its reorder link is used, and whether an order was placed through it. This information stays on this website and is not sent to any other service. You can ask us to export or erase it.', 'almostout' ) . '</p>';
 		wp_add_privacy_policy_content( __( 'AlmostOut – Reorder Reminders', 'almostout' ), wp_kses_post( $text ) );
 	}
@@ -103,6 +103,7 @@ final class Privacy {
 				'consent'      => __( 'Agreed to refill reminders', 'almostout' ),
 				'unsubscribed' => __( 'Unsubscribed', 'almostout' ),
 				'no_consent'   => __( 'Has not agreed to refill reminders', 'almostout' ),
+				'default'      => __( 'Gets refill reminders unless unsubscribed', 'almostout' ),
 			);
 			$fields  = array(
 				__( 'Email', 'almostout' )           => (string) $contact->email,

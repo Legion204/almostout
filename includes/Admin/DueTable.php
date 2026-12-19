@@ -201,6 +201,8 @@ class DueTable extends \WP_List_Table {
 			case 'unsubscribed':
 				/* translators: %s: date */
 				return sprintf( __( 'Unsubscribed (%s)', 'almostout' ), self::date( $contact->unsubscribed_at ) );
+			case 'default':
+				return __( 'Gets reminders unless they unsubscribe', 'almostout' );
 			default:
 				return __( 'Has not agreed to reminders', 'almostout' );
 		}
@@ -318,7 +320,7 @@ class DueTable extends \WP_List_Table {
 			$reason = __( 'Not emailed: no email address', 'almostout' );
 		} elseif ( ContactStatus::is_unsubscribed( $row ) ) {
 			$reason = __( 'Not emailed: unsubscribed', 'almostout' );
-		} elseif ( ! ContactStatus::has_consent( $row ) ) {
+		} elseif ( ! ContactStatus::may_contact( $row ) ) {
 			$reason = __( 'Not emailed: no consent', 'almostout' );
 		} else {
 			$reason = __( 'Not emailed: it was already due when consent was given', 'almostout' );

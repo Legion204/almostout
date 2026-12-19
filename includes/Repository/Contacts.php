@@ -289,17 +289,19 @@ final class Contacts {
 	/**
 	 * Mark a contact unsubscribed.
 	 *
-	 * @param int $id Contact ID.
+	 * @param int         $id Contact ID.
+	 * @param string|null $at UTC datetime; defaults to now.
 	 * @return bool
 	 */
-	public function unsubscribe( $id ) {
+	public function unsubscribe( $id, $at = null ) {
 		global $wpdb;
 		$now = current_time( 'mysql', true );
+		$at  = $at ? (string) $at : $now;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
 		$result = $wpdb->update(
 			$this->table(),
 			array(
-				'unsubscribed_at' => $now,
+				'unsubscribed_at' => $at,
 				'updated_at'      => $now,
 			),
 			array( 'id' => (int) $id )

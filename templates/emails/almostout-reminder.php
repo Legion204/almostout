@@ -15,6 +15,7 @@
  * @var string    $coupon_expires
  * @var string    $coupon_amount
  * @var string    $additional_content
+ * @var string    $reason_text Why the customer gets this email.
  * @var \WC_Email $email
  */
 
@@ -77,7 +78,7 @@ if ( $additional_content ) {
 
 <?php if ( ! empty( $unsubscribe_url ) ) : ?>
 	<p style="font-size:12px; color:#777777; margin:24px 0 0;">
-		<?php esc_html_e( 'You are getting this because you asked to be reminded when you might be running low.', 'almostout' ); ?>
+		<?php echo esc_html( isset( $reason_text ) ? $reason_text : __( 'You are getting this because you ordered these products from us.', 'almostout' ) ); ?>
 		<a href="<?php echo esc_url( $unsubscribe_url ); ?>" style="color:#777777;"><?php esc_html_e( 'Unsubscribe from reminders', 'almostout' ); ?></a>
 	</p>
 <?php endif; ?>
