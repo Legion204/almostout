@@ -96,6 +96,9 @@ final class Menu {
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen check.
 		if ( DuePage::SLUG === $page ) {
 			wp_enqueue_script( 'almostout-due', ALMOSTOUT_URL . 'assets/due.js', array(), ALMOSTOUT_VERSION . '.' . filemtime( ALMOSTOUT_DIR . 'assets/due.js' ), true );
+			if ( isset( $_GET['action'] ) && CustomerPage::ACTION === $_GET['action'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen check.
+				wp_enqueue_script( 'almostout-customer', ALMOSTOUT_URL . 'assets/customer.js', array( 'clipboard', 'wp-a11y' ), ALMOSTOUT_VERSION . '.' . filemtime( ALMOSTOUT_DIR . 'assets/customer.js' ), true );
+			}
 		}
 		if ( SettingsPage::SLUG === $page ) {
 			wp_enqueue_script( 'almostout-settings', ALMOSTOUT_URL . 'assets/settings.js', array(), ALMOSTOUT_VERSION . '.' . filemtime( ALMOSTOUT_DIR . 'assets/settings.js' ), true );

@@ -41,6 +41,7 @@ Before every send, AlmostOut checks again that the order is still valid, the cus
 - **One-click unsubscribe** in every email: a confirmation page, plus the standard `List-Unsubscribe` headers when your site sends over SMTP.
 - **Follow-up coupon** (off by default). It is single use, only works for the customer's email address, and expires. It supports a minimum spend and excluded products, and there is at most one per refill cycle.
 - **Due for refill page.** Lists every customer who is almost out, including customers without an email address, and shows why someone is not being emailed. Filter by ready to email, follow-up due or not emailed, search by customer or product, and record consent right in the list.
+- **Customer page.** Click a customer on the Due page to see their open reminders, the products they bought, their order history and contact details, and to create a personal single-use coupon. The coupon is attached to their open reminders, so the discount is applied when they open a reorder link. Creating it sends nothing.
 - **Send by hand.** Turn off automatic emails if you prefer, and use **Send email now** (and **Send follow-up now**) on the Due page, one customer at a time. Manual sends go through the same checks and are never sent twice or to anyone who unsubscribed.
 - **WhatsApp button.** Opens WhatsApp (wa.me) with a prefilled message and reorder link for one customer at a time. You send it yourself; AlmostOut does not send messages.
 - **Past-order scan.** Finds customers from the last 180 days who are due now. They are listed on the Due page and never emailed automatically.
@@ -197,7 +198,7 @@ includes/
   Scheduler.php          Orders → reminder items, grouping, scheduling, cancelling
   Sender.php             Claims and sends reminders and follow-ups (never twice)
   Checks.php             Pre-send checks
-  Coupons.php            Follow-up coupons
+  Coupons.php            Follow-up coupons and personal coupons
   Attribution.php        Orders placed via a link or coupon
   Scan.php               Past-order scan in background batches
   Privacy.php            Exporter, eraser, policy text
@@ -206,7 +207,7 @@ includes/
   Checkout/              Checkout checkbox (classic and block)
   Emails/                WooCommerce email classes
   Frontend/              Reorder link, unsubscribe page, pending coupon
-  Admin/                 Dashboard, Due page, settings, checklist, WhatsApp, manual consent
+  Admin/                 Dashboard, Due page, customer page, settings, checklist, WhatsApp, manual consent
 templates/               Email and unsubscribe templates (overridable from your theme)
 assets/admin.css         Admin styles
 tests/                   PHPUnit unit and integration tests

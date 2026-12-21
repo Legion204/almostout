@@ -80,7 +80,17 @@ final class Uninstall {
 				'post_status' => 'any',
 				'fields'      => 'ids',
 				'numberposts' => -1,
-				'meta_key'    => Coupons::META_REMINDER, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Uninstall.
+				'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Uninstall.
+					'relation' => 'OR', // Not every coupon has a reminder, and erased customers are removed from theirs.
+					array(
+						'key'     => Coupons::META_REMINDER,
+						'compare' => 'EXISTS',
+					),
+					array(
+						'key'     => Coupons::META_CONTACT,
+						'compare' => 'EXISTS',
+					),
+				),
 			)
 		);
 		foreach ( $coupon_ids as $coupon_id ) {

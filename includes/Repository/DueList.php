@@ -86,7 +86,7 @@ final class DueList {
 	/**
 	 * A page of open reminders.
 	 *
-	 * @param array $args view, search, orderby (due_at|customer), order (asc|desc), per_page, paged.
+	 * @param array $args view, search, contact (ID, 0 for all), orderby (due_at|customer), order (asc|desc), per_page, paged.
 	 * @return array{rows:object[],total:int}
 	 */
 	public function query( array $args ) {
@@ -96,6 +96,7 @@ final class DueList {
 			array(
 				'view'     => 'all',
 				'search'   => '',
+				'contact'  => 0,
 				'orderby'  => 'due_at',
 				'order'    => 'asc',
 				'per_page' => 20,
@@ -104,6 +105,10 @@ final class DueList {
 		);
 		$view                   = in_array( $args['view'], self::VIEWS, true ) ? $args['view'] : 'all';
 		list( $where, $values ) = $this->where( $view, $args['search'] );
+		if ( $args['contact'] ) {
+			$where   .= ' AND r.contact_id = %d';
+			$values[] = (int) $args['contact'];
+		}
 
 		$dir    = 'desc' === strtolower( (string) $args['order'] ) ? 'DESC' : 'ASC';
 		$order  = 'customer' === $args['orderby'] ? "c.first_name $dir, c.last_name $dir, r.id ASC" : "r.due_at $dir, r.id ASC";

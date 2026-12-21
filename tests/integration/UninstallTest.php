@@ -78,6 +78,10 @@ class UninstallTest extends TestCase {
 		$ours->set_code( 'almostout-test1' );
 		$ours->update_meta_data( Coupons::META_REMINDER, $id );
 		$ours->save();
+		$by_hand = new \WC_Coupon(); // Made on the customer page, without an open reminder.
+		$by_hand->set_code( 'almostout-test2' );
+		$by_hand->update_meta_data( Coupons::META_CONTACT, 1 );
+		$by_hand->save();
 		$theirs = new \WC_Coupon();
 		$theirs->set_code( 'summer-sale' );
 		$theirs->save();
@@ -100,6 +104,7 @@ class UninstallTest extends TestCase {
 			$this->assertFalse( get_transient( 'almostout_flash_1' ) );
 			$this->assertSame( '', get_post_meta( $product->get_id(), RefillFields::META_KEY, true ) );
 			$this->assertNull( get_post( $ours->get_id() ) );
+			$this->assertNull( get_post( $by_hand->get_id() ) );
 			$this->assertNotNull( get_post( $theirs->get_id() ) );
 		} finally {
 			// DROP TABLE commits, so clean up for real and restore the schema for the other tests.

@@ -50,9 +50,19 @@ class DueTable extends \WP_List_Table {
 	private $counts = array();
 
 	/**
-	 * Constructor.
+	 * Contact ID when the table shows one customer (on their page), or 0 for the full list.
+	 *
+	 * @var int
 	 */
-	public function __construct() {
+	private $contact_id;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param int $contact_id Show only this contact's reminders.
+	 */
+	public function __construct( $contact_id = 0 ) {
+		$this->contact_id = (int) $contact_id;
 		parent::__construct(
 			array(
 				'singular' => 'almostout-reminder',
@@ -79,13 +89,17 @@ class DueTable extends \WP_List_Table {
 	 * @return array
 	 */
 	public function get_columns() {
-		return array(
+		$columns = array(
 			'customer' => __( 'Customer', 'almostout' ),
 			'products' => __( 'Products & cycle', 'almostout' ),
 			'due'      => __( 'Expected run-out', 'almostout' ),
 			'email'    => __( 'Email status / reason', 'almostout' ),
 			'actions'  => __( 'Actions', 'almostout' ),
 		);
+		if ( $this->contact_id ) {
+			unset( $columns['customer'] );
+		}
+		return $columns;
 	}
 
 	/**
@@ -94,6 +108,9 @@ class DueTable extends \WP_List_Table {
 	 * @return array
 	 */
 	protected function get_sortable_columns() {
+		if ( $this->contact_id ) {
+			return array();
+		}
 		return array(
 			'customer' => array( 'customer', false ),
 			'due'      => array( 'due_at', false ),
@@ -106,13 +123,24 @@ class DueTable extends \WP_List_Table {
 	 * @return string
 	 */
 	protected function get_default_primary_column_name() {
-		return 'customer';
+		return $this->contact_id ? 'products' : 'customer';
 	}
 
 	/**
 	 * Load rows.
 	 */
 	public function prepare_items() {
+		$this->_column_headers = array( $this->get_columns(), array(), $this->get_sortable_columns(), $this->get_default_primary_column_name() );
+		if ( $this->contact_id ) {
+			$this->items             = $this->list->query(
+				array(
+					'contact'  => $this->contact_id,
+					'per_page' => 100,
+				)
+			)['rows'];
+			$this->items_by_reminder = $this->list->items( wp_list_pluck( $this->items, 'id' ) );
+			return;
+		}
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only list filters.
 		$orderby = isset( $_GET['orderby'] ) ? sanitize_key( wp_unslash( $_GET['orderby'] ) ) : 'due_at';
 		$order   = isset( $_GET['order'] ) ? sanitize_key( wp_unslash( $_GET['order'] ) ) : 'asc';
@@ -133,13 +161,21 @@ class DueTable extends \WP_List_Table {
 		$this->items             = $result['rows'];
 		$this->items_by_reminder = $this->list->items( wp_list_pluck( $this->items, 'id' ) );
 		$this->counts            = $this->list->counts();
-		$this->_column_headers   = array( $this->get_columns(), array(), $this->get_sortable_columns(), 'customer' );
 		$this->set_pagination_args(
 			array(
 				'total_items' => $result['total'],
 				'per_page'    => self::PER_PAGE,
 			)
 		);
+	}
+
+	/**
+	 * Open items of the loaded reminders.
+	 *
+	 * @return object[]
+	 */
+	public function open_items() {
+		return $this->items_by_reminder ? array_merge( ...array_values( $this->items_by_reminder ) ) : array();
 	}
 
 	/**
@@ -206,9 +242,16 @@ class DueTable extends \WP_List_Table {
 	 * Print the table in a card, with page links below only when there is more than one page.
 	 */
 	public function display() {
-		$this->screen->render_screen_reader_content( 'heading_list' );
+		if ( ! $this->contact_id ) {
+			$this->screen->render_screen_reader_content( 'heading_list' );
+		}
 		?>
-		<div class="almostout-box almostout-due">
+		<div class="almostout-box almostout-due<?php echo $this->contact_id ? ' almostout-recent' : ''; ?>">
+			<?php if ( $this->contact_id ) : ?>
+				<div class="almostout-box-head">
+					<h2><?php echo Ui::icon( 'bell' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Open refill reminders', 'almostout' ); ?></h2>
+				</div>
+			<?php endif; ?>
 			<table class="wp-list-table <?php echo esc_attr( implode( ' ', $this->get_table_classes() ) ); ?>">
 				<thead><tr><?php $this->print_column_headers(); ?></tr></thead>
 				<tbody id="the-list"><?php $this->display_rows_or_placeholder(); ?></tbody>
@@ -259,6 +302,10 @@ class DueTable extends \WP_List_Table {
 	 * Empty state.
 	 */
 	public function no_items() {
+		if ( $this->contact_id ) {
+			esc_html_e( 'No open reminders. The next one starts when an order with refill days is completed.', 'almostout' );
+			return;
+		}
 		if ( 'all' !== $this->view() || ! empty( $_GET['s'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter.
 			esc_html_e( 'No customers match this filter or search.', 'almostout' );
 			return;
@@ -306,12 +353,13 @@ class DueTable extends \WP_List_Table {
 		} else {
 			$reach = __( 'No email or phone', 'almostout' );
 		}
-		return '<strong>' . esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ) . '</strong>' . self::detail( $reach );
+		return '<strong><a href="' . esc_url( CustomerPage::url( (int) $row->contact_id ) ) . '">' . esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ) . '</a></strong>' . self::detail( $reach );
 	}
 
 	/**
 	 * Consent link under the customer, and the button that expands the row on small screens.
-	 * Customers who still need consent get a button in the Actions column instead.
+	 * Customers who still need consent get a button in the Actions column instead, and the
+	 * customer page has its own consent button.
 	 *
 	 * @param object $row         Row.
 	 * @param string $column_name Column.
@@ -322,7 +370,7 @@ class DueTable extends \WP_List_Table {
 		if ( $column_name !== $primary ) {
 			return '';
 		}
-		if ( self::needs_consent( $row ) ) {
+		if ( $this->contact_id || self::needs_consent( $row ) ) {
 			return '<button type="button" class="toggle-row"><span class="screen-reader-text">' . esc_html__( 'Show more details', 'almostout' ) . '</span></button>';
 		}
 		$label = ContactStatus::has_consent( $row ) ? __( 'Update consent record', 'almostout' ) : __( 'Record consent', 'almostout' );

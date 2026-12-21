@@ -174,18 +174,7 @@ final class Dashboard {
 				'class' => $est['has_estimate'] && $est['savings'] < 0 ? 'is-negative' : '',
 			),
 		);
-		?>
-		<h2 class="screen-reader-text"><?php esc_html_e( 'Key figures', 'almostout' ); ?></h2>
-		<dl class="almostout-kpis">
-			<?php foreach ( $cards as $card ) : ?>
-				<div class="almostout-kpi">
-					<dt><span class="almostout-kpi-icon is-<?php echo esc_attr( $card['tone'] ); ?>"><?php echo Ui::icon( $card['icon'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?></span><?php echo esc_html( $card['label'] ); ?></dt>
-					<dd class="almostout-kpi-value <?php echo esc_attr( isset( $card['class'] ) ? $card['class'] : '' ); ?>"><?php echo $card['value']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></dd>
-					<dd class="almostout-muted"><?php echo $card['note']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></dd>
-				</div>
-			<?php endforeach; ?>
-		</dl>
-		<?php
+		Ui::figures( $cards );
 	}
 
 	/**

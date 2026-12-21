@@ -393,7 +393,7 @@ final class SettingsPage {
 	 *
 	 * @return string
 	 */
-	private static function currency() {
+	public static function currency() {
 		return trim( str_replace( "\u{00A0}", ' ', html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) ) );
 	}
 }

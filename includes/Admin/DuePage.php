@@ -29,6 +29,7 @@ final class DuePage {
 		( new ManualConsent() )->register();
 		( new Review() )->register();
 		( new ManualSend() )->register();
+		( new CustomerCoupon() )->register();
 	}
 
 	/**
@@ -51,7 +52,7 @@ final class DuePage {
 	/**
 	 * Print and clear the one-time notice.
 	 */
-	private static function print_flash() {
+	public static function print_flash() {
 		$key   = 'almostout_flash_' . get_current_user_id();
 		$flash = get_transient( $key );
 		if ( ! is_array( $flash ) ) {
@@ -80,6 +81,11 @@ final class DuePage {
 		if ( 'consent' === $action && $contact ) {
 			self::print_flash();
 			ManualConsent::render( $contact );
+			return;
+		}
+
+		if ( CustomerPage::ACTION === $action ) {
+			CustomerPage::render( $contact );
 			return;
 		}
 

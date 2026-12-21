@@ -211,6 +211,33 @@
 	.almostout .wp-list-table .row-actions { position: static; }
 }
 
+/* Customer */
+.almostout .almostout-due .almostout-box-head { padding: 16px; }
+.almostout .almostout-table a { color: var(--almostout-link); text-decoration: none; }
+.almostout .almostout-table a:hover { text-decoration: underline; }
+.almostout .almostout-table-name .almostout-muted { font-weight: 400; }
+.almostout .almostout-back { margin: 0 0 16px; }
+.almostout .almostout-details { margin: 0 0 16px; }
+.almostout .almostout-details > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--almostout-border); font-size: 13px; line-height: 18px; }
+.almostout .almostout-details > div:first-child { padding-top: 0; border-top: 0; }
+.almostout .almostout-details dt { color: var(--almostout-text-secondary); font-weight: 400; }
+.almostout .almostout-details dd { margin: 0; overflow-wrap: anywhere; }
+.almostout .almostout-coupons { margin: 0 0 16px; padding: 0; list-style: none; }
+.almostout .almostout-coupons li { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--almostout-border); }
+.almostout .almostout-coupons li:first-child { padding-top: 0; }
+.almostout .almostout-coupon-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.almostout .almostout-coupon-head a { font-weight: 600; }
+.wrap.almostout .almostout-coupons .button { display: flex; margin-top: 4px; }
+.wrap.almostout .almostout-coupons .button[hidden] { display: none; }
+.almostout #almostout-coupon .almostout-field input,
+.almostout #almostout-coupon .almostout-field select { box-sizing: border-box; width: 100%; max-width: none; min-height: 36px; border-color: var(--almostout-input-border); }
+.almostout #almostout-coupon .almostout-field input:focus,
+.almostout #almostout-coupon .almostout-field select:focus { border-color: var(--almostout-accent); box-shadow: 0 0 0 1px var(--almostout-accent); outline: 2px solid transparent; }
+.almostout #almostout-coupon form > p { margin: 8px 0 16px; }
+.almostout .almostout-pages { display: flex; flex-wrap: wrap; gap: 4px; padding: 16px 20px; border-top: 1px solid var(--almostout-border); font-size: 13px; line-height: 18px; }
+.almostout .almostout-pages .page-numbers { padding: 4px 8px; border-radius: var(--almostout-radius); font-weight: 600; text-decoration: none; }
+.almostout .almostout-pages .page-numbers.current { background: var(--almostout-accent); color: var(--almostout-surface); }
+
 /* Settings */
 .wrap.almostout-settings { max-width: calc(var(--almostout-form-width) + 20px); }
 .almostout .almostout-box[id] { scroll-margin-top: 48px; }
@@ -252,6 +279,7 @@
 .wrap.almostout-settings .select2-container .select2-selection--multiple .select2-search__field { height: 32px; min-height: 0; margin: 0; }
 .almostout .almostout-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: end; }
 .almostout .almostout-fields.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.almostout .almostout-fields.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .almostout .almostout-fields.is-off:not(:focus-within) { opacity: .6; }
 .almostout .almostout-placeholders { margin: 8px 0 0; line-height: 28px; }
 .almostout .almostout-placeholders code { padding: 4px 8px; border-radius: var(--almostout-radius); background: var(--almostout-neutral-bg); color: var(--almostout-text); font-size: 12px; }

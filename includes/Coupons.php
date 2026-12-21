@@ -1,6 +1,6 @@
 <?php
 /**
- * Follow-up coupons.
+ * Follow-up coupons and coupons made by hand for one customer.
  *
  * @package AlmostOut
  */
@@ -12,16 +12,18 @@ use AlmostOut\Repository\Reminders;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Creates one unique coupon per refill cycle: single use, restricted to the customer's
- * billing email, with expiry, minimum spend and excluded products from the settings.
+ * Every coupon is unique, single use and restricted to the customer's billing email. The
+ * follow-up creates at most one per refill cycle, with the terms from the settings.
  */
 final class Coupons {
 
 	const META_REMINDER = '_almostout_reminder_id';
 	const META_CONTACT  = '_almostout_contact_id';
+	const META_MANUAL   = '_almostout_manual';
 
 	/**
 	 * Get the cycle's coupon, creating it once. Caller must hold the follow-up claim.
+	 * A coupon the store owner made for this customer is used if it still works.
 	 *
 	 * @param object $reminder Reminder row.
 	 * @param object $contact  Contact row (must have an email).
@@ -30,39 +32,116 @@ final class Coupons {
 	public static function for_reminder( $reminder, $contact ) {
 		if ( ! empty( $reminder->coupon_id ) ) {
 			$existing = new \WC_Coupon( (int) $reminder->coupon_id );
-			return $existing->get_id() ? $existing : null;
+			if ( ! $existing->get_id() ) {
+				return null;
+			}
+			if ( ! $existing->get_meta( self::META_MANUAL, true ) || self::is_usable( $existing ) ) {
+				return $existing;
+			}
 		}
 		if ( empty( $contact->email ) ) {
 			return null;
 		}
-
-		$settings = Settings::all();
-		$coupon   = new \WC_Coupon();
-		$coupon->set_code( self::unique_code() );
-		$coupon->set_description(
+		$coupon = self::create(
+			$contact,
+			Settings::all(),
 			/* translators: %d: reminder ID */
-			sprintf( __( 'AlmostOut follow-up coupon for refill reminder #%d. Created automatically; single use.', 'almostout' ), (int) $reminder->id )
+			sprintf( __( 'AlmostOut follow-up coupon for refill reminder #%d. Created automatically; single use.', 'almostout' ), (int) $reminder->id ),
+			(int) $reminder->id
 		);
-		$coupon->set_discount_type( 'fixed_cart' === $settings['coupon_type'] ? 'fixed_cart' : 'percent' );
-		$coupon->set_amount( (float) $settings['coupon_amount'] );
+		if ( $coupon ) {
+			( new Reminders() )->update( (int) $reminder->id, array( 'coupon_id' => $coupon->get_id() ) );
+		}
+		return $coupon;
+	}
+
+	/**
+	 * Create a coupon by hand for one customer and attach it to their open reminders, so
+	 * reorder links apply it and a later follow-up email offers it instead of a second one.
+	 *
+	 * @param object $contact Contact row.
+	 * @param array  $terms   coupon_type, coupon_amount, coupon_expiry_days, coupon_min_spend.
+	 * @return \WC_Coupon|null
+	 */
+	public static function for_customer( $contact, array $terms ) {
+		$reminders = new Reminders();
+		$open      = array_values( $reminders->open_for_contact( (int) $contact->id ) );
+		$coupon    = self::create(
+			$contact,
+			$terms + Settings::all(),
+			__( 'AlmostOut coupon created by hand for one customer; single use.', 'almostout' ),
+			$open ? (int) $open[0]->id : 0,
+			true
+		);
+		if ( $coupon ) {
+			foreach ( $open as $reminder ) {
+				$reminders->update( (int) $reminder->id, array( 'coupon_id' => $coupon->get_id() ) );
+			}
+		}
+		return $coupon;
+	}
+
+	/**
+	 * Create a single-use coupon, restricted to the customer's email if there is one.
+	 *
+	 * @param object $contact     Contact row.
+	 * @param array  $terms       Coupon settings (see Settings::defaults()).
+	 * @param string $description Description for the store owner.
+	 * @param int    $reminder_id Reminder the coupon counts for, or 0.
+	 * @param bool   $manual      Whether the store owner made it by hand.
+	 * @return \WC_Coupon|null
+	 */
+	private static function create( $contact, array $terms, $description, $reminder_id, $manual = false ) {
+		$coupon = new \WC_Coupon();
+		$coupon->set_code( self::unique_code() );
+		$coupon->set_description( $description );
+		$coupon->set_discount_type( 'fixed_cart' === $terms['coupon_type'] ? 'fixed_cart' : 'percent' );
+		$coupon->set_amount( (float) $terms['coupon_amount'] );
 		$coupon->set_individual_use( false );
 		$coupon->set_usage_limit( 1 );
 		$coupon->set_usage_limit_per_user( 1 );
-		$coupon->set_email_restrictions( array( $contact->email ) );
-		$coupon->set_date_expires( self::expiry_timestamp( (int) $settings['coupon_expiry_days'] ) );
-		if ( (float) $settings['coupon_min_spend'] > 0 ) {
-			$coupon->set_minimum_amount( (float) $settings['coupon_min_spend'] );
+		$coupon->set_email_restrictions( empty( $contact->email ) ? array() : array( $contact->email ) );
+		$coupon->set_date_expires( self::expiry_timestamp( (int) $terms['coupon_expiry_days'] ) );
+		if ( (float) $terms['coupon_min_spend'] > 0 ) {
+			$coupon->set_minimum_amount( (float) $terms['coupon_min_spend'] );
 		}
-		$coupon->set_excluded_product_ids( array_map( 'absint', (array) $settings['coupon_excluded_products'] ) );
-		$coupon->update_meta_data( self::META_REMINDER, (int) $reminder->id );
+		$coupon->set_excluded_product_ids( array_map( 'absint', (array) $terms['coupon_excluded_products'] ) );
+		if ( $reminder_id ) {
+			$coupon->update_meta_data( self::META_REMINDER, (int) $reminder_id );
+		}
+		if ( $manual ) {
+			$coupon->update_meta_data( self::META_MANUAL, 'yes' );
+		}
 		$coupon->update_meta_data( self::META_CONTACT, (int) $contact->id );
 		$coupon->save();
+		return $coupon->get_id() ? $coupon : null;
+	}
 
-		if ( ! $coupon->get_id() ) {
-			return null;
-		}
-		( new Reminders() )->update( (int) $reminder->id, array( 'coupon_id' => $coupon->get_id() ) );
-		return $coupon;
+	/**
+	 * AlmostOut coupons of a contact, newest first: follow-up coupons and those made by hand.
+	 *
+	 * @param int $contact_id Contact ID.
+	 * @param int $limit      Most coupons to return.
+	 * @return \WC_Coupon[]
+	 */
+	public static function of_contact( $contact_id, $limit = 5 ) {
+		$ids = get_posts(
+			array(
+				'post_type'   => 'shop_coupon',
+				'post_status' => 'publish',
+				'fields'      => 'ids',
+				'numberposts' => (int) $limit,
+				'orderby'     => 'ID',
+				'meta_key'    => self::META_CONTACT, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- One customer's page, limited.
+				'meta_value'  => (int) $contact_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- One customer's page, limited.
+			)
+		);
+		return array_map(
+			static function ( $id ) {
+				return new \WC_Coupon( $id );
+			},
+			$ids
+		);
 	}
 
 	/**

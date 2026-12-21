@@ -31,18 +31,20 @@ final class ManualConsent {
 	/**
 	 * URL of the form for a contact.
 	 *
-	 * @param int $contact_id Contact ID.
+	 * @param int  $contact_id    Contact ID.
+	 * @param bool $from_customer Whether to return to the customer's page afterwards.
 	 * @return string
 	 */
-	public static function form_url( $contact_id ) {
-		return add_query_arg(
-			array(
-				'page'    => DuePage::SLUG,
-				'action'  => 'consent',
-				'contact' => (int) $contact_id,
-			),
-			admin_url( 'admin.php' )
+	public static function form_url( $contact_id, $from_customer = false ) {
+		$args = array(
+			'page'    => DuePage::SLUG,
+			'action'  => 'consent',
+			'contact' => (int) $contact_id,
 		);
+		if ( $from_customer ) {
+			$args['from'] = CustomerPage::ACTION;
+		}
+		return add_query_arg( $args, admin_url( 'admin.php' ) );
 	}
 
 	/**
@@ -114,10 +116,13 @@ final class ManualConsent {
 	 * @param int $contact_id Contact ID.
 	 */
 	public static function render( $contact_id ) {
-		$contact = ( new Contacts() )->find( (int) $contact_id );
+		$contact       = ( new Contacts() )->find( (int) $contact_id );
+		$from_customer = $contact && isset( $_GET['from'] ) && CustomerPage::ACTION === $_GET['from']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing.
+		$back          = $from_customer ? CustomerPage::url( (int) $contact->id ) : admin_url( 'admin.php?page=' . DuePage::SLUG );
+		$back_label    = $from_customer ? __( 'Back to customer', 'almostout' ) : __( 'Back to Due for refill', 'almostout' );
 		echo '<div class="wrap almostout">';
 		Header::render( __( 'Record consent', 'almostout' ) );
-		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ) . '">&larr; ' . esc_html__( 'Back to Due for refill', 'almostout' ) . '</a></p>';
+		echo '<p><a href="' . esc_url( $back ) . '">&larr; ' . esc_html( $back_label ) . '</a></p>';
 		if ( ! $contact ) {
 			echo '<div class="notice notice-error"><p>' . esc_html__( 'Customer not found.', 'almostout' ) . '</p></div></div>';
 			return;
@@ -136,6 +141,9 @@ final class ManualConsent {
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="almostout-box">
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
 			<input type="hidden" name="contact" value="<?php echo (int) $contact->id; ?>">
+			<?php if ( $from_customer ) : ?>
+				<input type="hidden" name="from" value="<?php echo esc_attr( CustomerPage::ACTION ); ?>">
+			<?php endif; ?>
 			<?php wp_nonce_field( self::ACTION . '_' . (int) $contact->id ); ?>
 			<table class="form-table" role="presentation">
 				<tr>
@@ -211,6 +219,7 @@ final class ManualConsent {
 			wp_die( esc_html__( 'You do not have permission to do this.', 'almostout' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::ACTION . '_' . $contact_id );
+		$from_customer = isset( $_POST['from'] ) && CustomerPage::ACTION === $_POST['from'];
 
 		$result = self::record(
 			$contact_id,
@@ -222,11 +231,11 @@ final class ManualConsent {
 
 		if ( is_wp_error( $result ) ) {
 			DuePage::flash( 'error', $result->get_error_message() );
-			wp_safe_redirect( self::form_url( $contact_id ) );
+			wp_safe_redirect( self::form_url( $contact_id, $from_customer ) );
 			exit;
 		}
 		DuePage::flash( 'success', __( 'Consent recorded.', 'almostout' ) );
-		wp_safe_redirect( admin_url( 'admin.php?page=' . DuePage::SLUG ) );
+		wp_safe_redirect( $from_customer ? CustomerPage::url( $contact_id ) : CustomerPage::return_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ) );
 		exit;
 	}
 }

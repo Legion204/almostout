@@ -123,7 +123,7 @@ final class Review {
 		} else {
 			DuePage::flash( 'error', __( 'This send no longer needs review.', 'almostout' ) );
 		}
-		wp_safe_redirect( admin_url( 'admin.php?page=' . DuePage::SLUG . '&view=needs_review' ) );
+		wp_safe_redirect( CustomerPage::return_url( admin_url( 'admin.php?page=' . DuePage::SLUG . '&view=needs_review' ) ) );
 		exit;
 	}
 }
