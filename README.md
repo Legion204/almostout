@@ -92,7 +92,7 @@ Open **AlmostOut → Dashboard** and follow the setup checklist:
 | Combine items due within | 7 days | Products due close together go into one email. |
 | Reminders go to | Every customer, unless they unsubscribe | Or "Only customers who tick a box at checkout". Changing it updates reminders not yet sent. |
 | Checkout text (opt-out / opt-in) | "Do not send me refill reminders" / a consent sentence | One text for each mode. |
-| Follow-up coupon | Off | 10% off, valid 7 days, sent 5 days after the run-out date, no minimum spend. |
+| Follow-up coupon | Off | 10% off, valid 7 days, sent 5 days after the run-out date (or after the first email, if that went out later), no minimum spend. |
 | WhatsApp message template | Prefilled text | Placeholders: `{first_name}`, `{products}`, `{reorder_link}`, `{store_name}`. |
 | Ad cost per repeat order | Empty | No estimate until you enter it. AlmostOut never assumes a value. |
 | % reordered anyway | 50 | An assumption, not a measurement. |

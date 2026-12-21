@@ -96,6 +96,18 @@ class FollowupTest extends TestCase {
 		$this->assertSame( strtotime( $reminder->due_at . ' UTC' ) + 5 * DAY_IN_SECONDS, $this->next_send( $id, Scheduler::HOOK_FOLLOWUP ) );
 	}
 
+	public function test_followup_waits_after_a_late_first_email() {
+		$this->process( $this->make_order( array( 'items' => array( array( $this->p['ghee'], 1 ) ), 'completed_days' => 90 ) ) ); // 60 days overdue.
+		$id = (int) $this->reminders_for( 'rahim@example.com' )[0]->id;
+		$this->assertSame( 'sent', $this->sender->send_now( $id ) );
+
+		$reminder = ( new Reminders() )->find( $id );
+		$expected = strtotime( $reminder->reminder_sent_at . ' UTC' ) + 5 * DAY_IN_SECONDS;
+		$this->assertSame( 'scheduled', $reminder->followup_state );
+		$this->assertSame( $expected, strtotime( $reminder->followup_at . ' UTC' ) );
+		$this->assertSame( $expected, $this->next_send( $id, Scheduler::HOOK_FOLLOWUP ) );
+	}
+
 	public function test_followup_is_off_by_default() {
 		delete_option( Settings::OPTION );
 		$this->assertFalse( Settings::get( 'followup_enabled' ) );

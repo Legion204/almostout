@@ -354,7 +354,8 @@ final class Scheduler {
 	}
 
 	/**
-	 * After the first reminder was sent: schedule the follow-up (if enabled) X days after the due date.
+	 * After the first reminder was sent: schedule the follow-up (if enabled) X days after the
+	 * due date, or after the first email if that was sent later.
 	 *
 	 * @param int $reminder_id Reminder ID.
 	 * @return bool
@@ -369,6 +370,7 @@ final class Scheduler {
 		}
 		$at = DueDate::followup_at(
 			new \DateTimeImmutable( $reminder->due_at, new \DateTimeZone( 'UTC' ) ),
+			new \DateTimeImmutable( $reminder->reminder_sent_at ? $reminder->reminder_sent_at : 'now', new \DateTimeZone( 'UTC' ) ),
 			(int) Settings::get( 'followup_days_after' ),
 			$this->tz()
 		);

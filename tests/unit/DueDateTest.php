@@ -58,8 +58,11 @@ class DueDateTest extends TestCase {
 	}
 
 	public function test_followup_at() {
-		$at = DueDate::followup_at( $this->utc( '2026-02-10 10:00:00' ), 5, new \DateTimeZone( 'UTC' ) );
-		$this->assertSame( '2026-02-15 10:00:00', $at->format( 'Y-m-d H:i:s' ) );
+		$due = $this->utc( '2026-02-10 10:00:00' );
+		$utc = new \DateTimeZone( 'UTC' );
+		$this->assertSame( '2026-02-15 10:00:00', DueDate::followup_at( $due, $this->utc( '2026-02-07 10:00:00' ), 5, $utc )->format( 'Y-m-d H:i:s' ) );
+		// First email sent late: count from that email.
+		$this->assertSame( '2026-04-06 09:00:00', DueDate::followup_at( $due, $this->utc( '2026-04-01 09:00:00' ), 5, $utc )->format( 'Y-m-d H:i:s' ) );
 	}
 
 	public function test_within_window() {

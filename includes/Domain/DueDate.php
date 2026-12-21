@@ -58,15 +58,17 @@ final class DueDate {
 	}
 
 	/**
-	 * When to send the follow-up: X days after the due date.
+	 * When to send the follow-up: X days after the due date, or after the first email if
+	 * that went out later, so an overdue customer never gets both at once.
 	 *
 	 * @param \DateTimeImmutable $due        Due date.
+	 * @param \DateTimeImmutable $sent       When the first email was sent.
 	 * @param int                $days_after Days after due date.
 	 * @param \DateTimeZone      $store_tz   Store timezone.
 	 * @return \DateTimeImmutable UTC time.
 	 */
-	public static function followup_at( \DateTimeImmutable $due, $days_after, \DateTimeZone $store_tz ) {
-		return $due->setTimezone( $store_tz )
+	public static function followup_at( \DateTimeImmutable $due, \DateTimeImmutable $sent, $days_after, \DateTimeZone $store_tz ) {
+		return max( $due, $sent )->setTimezone( $store_tz )
 			->modify( '+' . max( 1, (int) $days_after ) . ' days' )
 			->setTimezone( new \DateTimeZone( 'UTC' ) );
 	}
