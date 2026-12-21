@@ -40,12 +40,12 @@ Before every send, AlmostOut checks again that the order is still valid, the cus
 - **Reminder and follow-up emails** sent through WooCommerce, so they use your store's email design. You can edit the wording under WooCommerce → Settings → Emails.
 - **One-click unsubscribe** in every email: a confirmation page, plus the standard `List-Unsubscribe` headers when your site sends over SMTP.
 - **Follow-up coupon** (off by default). It is single use, only works for the customer's email address, and expires. It supports a minimum spend and excluded products, and there is at most one per refill cycle.
-- **Due for refill page.** Lists every customer who is almost out, including customers without an email address, and shows why someone is not being emailed.
+- **Due for refill page.** Lists every customer who is almost out, including customers without an email address, and shows why someone is not being emailed. Filter by ready to email, follow-up due or not emailed, search by customer or product, and record consent right in the list.
 - **Send by hand.** Turn off automatic emails if you prefer, and use **Send email now** (and **Send follow-up now**) on the Due page, one customer at a time. Manual sends go through the same checks and are never sent twice or to anyone who unsubscribed.
 - **WhatsApp button.** Opens WhatsApp (wa.me) with a prefilled message and reorder link for one customer at a time. You send it yourself; AlmostOut does not send messages.
 - **Past-order scan.** Finds customers from the last 180 days who are due now. They are listed on the Due page and never emailed automatically.
 - **Manual consent.** Record that one customer agreed, with the date and how they agreed.
-- **Dashboard.** Estimated ad savings and activity figures (see [Settings](#settings) for the formula).
+- **Dashboard.** Key figures, recent activity, quick actions, reminder health, and the estimated ad savings with its breakdown (see [Settings](#settings) for the formula).
 - **Setup checklist** and a **Send test email** button.
 - **Privacy tools.** A personal data exporter and eraser, plus suggested privacy policy text.
 
@@ -76,7 +76,7 @@ Open **AlmostOut → Dashboard** and follow the setup checklist:
 
 1. **Set refill days on your products.** Edit a product; the field is on the **General** tab, and on each variation. Products without refill days never get reminders, so nothing is emailed until you do this.
 2. **Turn on the reminder email** under **WooCommerce → Settings → Emails → AlmostOut: refill reminder**.
-3. **Send yourself a test email** from **AlmostOut → Settings**. If it does not arrive, your site cannot send email yet. Install an SMTP plugin or ask your host.
+3. **Send yourself a test email** from the dashboard, or to any address from **AlmostOut → Settings**. If it does not arrive, your site cannot send email yet. Install an SMTP plugin or ask your host.
 4. Optional: **enter your ad cost per order** to see the savings estimate.
 5. Optional: **scan past orders** on **AlmostOut → Due for refill**.
 
@@ -87,15 +87,15 @@ Open **AlmostOut → Dashboard** and follow the setup checklist:
 | Setting | Default | Notes |
 |---|---|---|
 | Automatic emails | On | When off, nothing is emailed automatically; send from the Due for refill page. Follow-ups are then sent by hand too. |
-| Remind this many days before they run out | 3 | |
-| Combine items running out within (days) | 7 | Products due close together go into one email. |
+| Remind before run-out | 3 days | |
+| Combine items due within | 7 days | Products due close together go into one email. |
 | Reminders go to | Every customer, unless they unsubscribe | Or "Only customers who tick a box at checkout". Changing it updates reminders not yet sent. |
-| Checkout text | "Do not send me refill reminders" / a consent sentence | One text for each mode. |
+| Checkout text (opt-out / opt-in) | "Do not send me refill reminders" / a consent sentence | One text for each mode. |
 | Follow-up coupon | Off | 10% off, valid 7 days, sent 5 days after the run-out date, no minimum spend. |
-| WhatsApp message | Prefilled text | Placeholders: `{first_name}`, `{products}`, `{reorder_link}`, `{store_name}`. |
+| WhatsApp message template | Prefilled text | Placeholders: `{first_name}`, `{products}`, `{reorder_link}`, `{store_name}`. |
 | Ad cost per repeat order | Empty | No estimate until you enter it. AlmostOut never assumes a value. |
-| % who would have reordered anyway | 50 | An assumption, not a measurement. |
-| Cost per email / per WhatsApp message | 0 | Subtracted from the estimate. |
+| % reordered anyway | 50 | An assumption, not a measurement. |
+| Cost per email / Cost per WhatsApp | 0 | Subtracted from the estimate. |
 | Delete data on uninstall | Off | See [Uninstalling](#uninstalling). |
 
 **Estimated ad savings** =

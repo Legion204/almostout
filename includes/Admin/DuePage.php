@@ -8,6 +8,7 @@
 namespace AlmostOut\Admin;
 
 use AlmostOut\Scan;
+use AlmostOut\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -74,8 +75,6 @@ final class DuePage {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only routing.
 		$action  = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
 		$contact = isset( $_GET['contact'] ) ? absint( $_GET['contact'] ) : 0;
-		$search  = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '';
-		$view    = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : '';
 		// phpcs:enable
 
 		if ( 'consent' === $action && $contact ) {
@@ -88,73 +87,86 @@ final class DuePage {
 		$table->prepare_items();
 
 		echo '<div class="wrap almostout">';
-		Header::render( self::SLUG, __( 'Due for refill', 'almostout' ) );
+		Header::render(
+			__( 'Due for refill', 'almostout' ),
+			__( 'Customers who are almost out, including those without an email or consent', 'almostout' ),
+			'groups',
+			self::email_status() . self::scan_button(
+				/* translators: %d: number of days */
+				sprintf( __( 'Scan past orders (%d days)', 'almostout' ), Scan::DAYS ),
+				'button',
+				'update'
+			)
+		);
 		self::print_flash();
-		echo '<p class="description">' . esc_html__( 'Customers who are almost out of something they bought from you. Email reminders go out automatically, never to customers who unsubscribed. You can also message customers on WhatsApp yourself, one at a time.', 'almostout' ) . '</p>';
-		$this->render_scan_box();
+		self::render_scan_status();
 
-		$table->views();
-		?>
-		<form method="get" class="almostout-search">
-			<input type="hidden" name="page" value="<?php echo esc_attr( self::SLUG ); ?>">
-			<?php if ( '' !== $view ) : ?>
-				<input type="hidden" name="view" value="<?php echo esc_attr( $view ); ?>">
-			<?php endif; ?>
-			<p class="search-box">
-				<label class="screen-reader-text" for="almostout-search-input"><?php esc_html_e( 'Search customers', 'almostout' ); ?></label>
-				<input type="search" id="almostout-search-input" name="s" value="<?php echo esc_attr( $search ); ?>">
-				<?php submit_button( __( 'Search customers', 'almostout' ), '', '', false ); ?>
-			</p>
-		</form>
-		<?php
-		// Not wrapped in a form: each row's WhatsApp button is its own small form.
+		$table->render_toolbar();
+		// Not wrapped in a form: each row's buttons are their own small forms.
 		$table->display();
-		echo '</div>';
+		?>
+		<div class="almostout-tip">
+			<?php echo Ui::icon( 'info' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?>
+			<p><?php esc_html_e( 'Emails you send here go through the same checks as automatic ones (in stock, valid order, not reordered, not unsubscribed) and are never sent twice. WhatsApp opens with your message filled in; AlmostOut does not send it for you.', 'almostout' ); ?></p>
+		</div>
+		</div>
+		<?php
 	}
 
 	/**
-	 * Past-order scan box.
+	 * Whether automatic emails are on, linked to where that is changed.
+	 *
+	 * @return string
 	 */
-	private function render_scan_box() {
+	private static function email_status() {
+		if ( ! Checklist::reminder_email_enabled() ) {
+			$url  = admin_url( 'admin.php?page=wc-settings&tab=email&section=almostout_reminder_email' );
+			$text = __( 'Reminder email: Off', 'almostout' );
+		} elseif ( ! Settings::get( 'auto_send' ) ) {
+			$url  = admin_url( 'admin.php?page=' . SettingsPage::SLUG );
+			$text = __( 'Automatic emails: Off', 'almostout' );
+		} else {
+			return '<span class="almostout-connected">' . Ui::icon( 'yes-alt' ) . esc_html__( 'Automatic emails: On', 'almostout' ) . '</span>';
+		}
+		return '<a class="almostout-connected is-off" href="' . esc_url( $url ) . '">' . Ui::icon( 'warning' ) . esc_html( $text ) . '</a>';
+	}
+
+	/**
+	 * Button that starts the past-order scan, or shows that one is running.
+	 *
+	 * @param string $label   Button label.
+	 * @param string $classes Button classes.
+	 * @param string $icon    Dashicon name, or empty.
+	 * @return string
+	 */
+	public static function scan_button( $label, $classes = 'button', $icon = '' ) {
+		$running = Scan::is_running();
+		return Ui::post_button( self::SCAN_ACTION, $running ? __( 'Scanning past orders…', 'almostout' ) : $label, $classes, $icon, array(), $running );
+	}
+
+	/**
+	 * Progress of a running past-order scan, or the result of the last one.
+	 */
+	private static function render_scan_status() {
 		$state = Scan::state();
-		echo '<div class="almostout-box almostout-scan">';
 		if ( 'running' === $state['status'] ) {
-			echo '<p><strong>' . esc_html__( 'Scanning past orders…', 'almostout' ) . '</strong> ';
-			/* translators: %s: number of orders */
-			echo esc_html( sprintf( _n( '%s order checked so far.', '%s orders checked so far.', $state['orders'], 'almostout' ), number_format_i18n( $state['orders'] ) ) );
-			echo ' ' . esc_html__( 'This runs in the background. Reload the page to see progress.', 'almostout' ) . '</p></div>';
+			$text = sprintf(
+				/* translators: %s: number of orders */
+				_n( 'Scanning past orders: %s order checked so far.', 'Scanning past orders: %s orders checked so far.', $state['orders'], 'almostout' ),
+				number_format_i18n( $state['orders'] )
+			) . ' ' . __( 'This runs in the background. Reload the page to see progress.', 'almostout' );
+		} elseif ( 'done' === $state['status'] ) {
+			$text = sprintf(
+				/* translators: 1: date, 2: number of orders, 3: number of products found */
+				__( 'Last scan of past orders: %1$s. %2$s orders checked, %3$s products found.', 'almostout' ),
+				Ui::date( $state['finished_at'] ),
+				number_format_i18n( $state['orders'] ),
+				number_format_i18n( $state['items'] )
+			);
+		} else {
 			return;
 		}
-		if ( 'done' === $state['status'] ) {
-			echo '<p>' . esc_html(
-				sprintf(
-					/* translators: 1: date, 2: number of orders, 3: number of products found */
-					__( 'Last scan of past orders: %1$s. %2$s orders checked, %3$s products found.', 'almostout' ),
-					wp_date( get_option( 'date_format' ), strtotime( $state['finished_at'] . ' UTC' ) ),
-					number_format_i18n( $state['orders'] ),
-					number_format_i18n( $state['items'] )
-				)
-			) . '</p>';
-		} else {
-			echo '<p>' . esc_html(
-				sprintf(
-					/* translators: %d: number of days */
-					__( 'Find customers from the last %d days who are due for a refill. They are listed here only: no emails are sent to them automatically.', 'almostout' ),
-					Scan::DAYS
-				)
-			) . '</p>';
-		}
-		?>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-			<input type="hidden" name="action" value="<?php echo esc_attr( self::SCAN_ACTION ); ?>">
-			<?php wp_nonce_field( self::SCAN_ACTION ); ?>
-			<?php
-			/* translators: %d: number of days */
-			submit_button( sprintf( __( 'Scan orders from the last %d days', 'almostout' ), Scan::DAYS ), 'secondary', 'submit', false );
-			?>
-		</form>
-		</div>
-		<?php
+		echo '<p class="almostout-muted almostout-scan-status">' . esc_html( $text ) . '</p>';
 	}
 
 	/**
@@ -166,7 +178,7 @@ final class DuePage {
 		}
 		check_admin_referer( self::SCAN_ACTION );
 		if ( Scan::start() ) {
-			self::flash( 'success', __( 'The scan has started and runs in the background.', 'almostout' ) );
+			self::flash( 'success', __( 'The scan has started and runs in the background. Customers it finds are listed here and never emailed automatically.', 'almostout' ) );
 		} else {
 			self::flash( 'error', __( 'A scan is already running.', 'almostout' ) );
 		}

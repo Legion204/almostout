@@ -45,17 +45,21 @@ final class WhatsApp {
 	/**
 	 * Button markup (a small POST form that opens WhatsApp in a new tab).
 	 *
-	 * @param int $reminder_id Reminder ID.
+	 * @param int  $reminder_id Reminder ID.
+	 * @param bool $primary     Whether this is the row's main action.
 	 * @return string
 	 */
-	public static function button( $reminder_id ) {
+	public static function button( $reminder_id, $primary = false ) {
 		return sprintf(
-			'<form method="post" action="%1$s" target="_blank" class="almostout-inline-form"><input type="hidden" name="action" value="%2$s"><input type="hidden" name="reminder" value="%3$d">%4$s<button type="submit" class="button button-small">%5$s</button></form>',
+			'<form method="post" action="%1$s" target="_blank" class="almostout-inline-form"><input type="hidden" name="action" value="%2$s"><input type="hidden" name="reminder" value="%3$d">%4$s<button type="submit" class="button button-small%7$s" aria-label="%5$s">%6$s%8$s</button></form>',
 			esc_url( admin_url( 'admin-post.php' ) ),
 			esc_attr( self::ACTION ),
 			(int) $reminder_id,
 			wp_nonce_field( self::nonce_action( $reminder_id ), '_wpnonce', false, false ),
-			esc_html__( 'Message on WhatsApp', 'almostout' )
+			esc_attr__( 'Message on WhatsApp (opens in a new tab)', 'almostout' ),
+			Ui::icon( 'whatsapp' ),
+			$primary ? ' button-primary' : '',
+			esc_html__( 'WhatsApp', 'almostout' )
 		);
 	}
 

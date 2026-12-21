@@ -19,6 +19,7 @@ final class TestEmail {
 	const ACTION     = 'almostout_send_test_email';
 	const SENT_OPT   = 'almostout_test_email_sent_at';
 	const NOTICE_KEY = 'almostout_test_email';
+	const FORM_ID    = 'almostout-test-form';
 
 	/**
 	 * Register hooks.
@@ -28,11 +29,30 @@ final class TestEmail {
 	}
 
 	/**
-	 * Render the form (outside the settings form).
+	 * One-click button that sends the test to the current user and returns to the dashboard.
+	 *
+	 * @param string $classes Button classes.
+	 * @param string $icon    Dashicon name, or empty.
+	 * @return string
 	 */
-	public static function render_form() {
-		$current = wp_get_current_user();
-		$status  = isset( $_GET[ self::NOTICE_KEY ] ) ? sanitize_key( wp_unslash( $_GET[ self::NOTICE_KEY ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
+	public static function button( $classes, $icon = '' ) {
+		return Ui::post_button(
+			self::ACTION,
+			__( 'Send test email', 'almostout' ),
+			$classes,
+			$icon,
+			array(
+				'recipient' => wp_get_current_user()->user_email,
+				'return'    => 'dashboard',
+			)
+		);
+	}
+
+	/**
+	 * Print the result of the last test send, if this page load follows one.
+	 */
+	public static function render_notice() {
+		$status = isset( $_GET[ self::NOTICE_KEY ] ) ? sanitize_key( wp_unslash( $_GET[ self::NOTICE_KEY ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
 		if ( 'sent' === $status ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Test email sent. If it does not arrive, check your spam folder and your site\'s email sending setup.', 'almostout' ) . '</p></div>';
 		} elseif ( 'failed' === $status ) {
@@ -40,28 +60,26 @@ final class TestEmail {
 		} elseif ( 'invalid' === $status ) {
 			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__( 'Please enter a valid email address.', 'almostout' ) . '</p></div>';
 		}
+	}
+
+	/**
+	 * Print the form for the Settings page. Its recipient field and button sit elsewhere on
+	 * the page and point here by ID, because HTML forms cannot be nested.
+	 */
+	public static function render_form() {
 		?>
-		<div class="almostout-box" id="almostout-test-email">
-		<h2><?php esc_html_e( 'Send a test email', 'almostout' ); ?></h2>
-		<p><?php esc_html_e( 'Sends a sample refill reminder so you can see what customers receive. The links in a test email do not work.', 'almostout' ); ?></p>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>" />
-			<?php wp_nonce_field( self::ACTION ); ?>
-			<label for="almostout-test-recipient" class="screen-reader-text"><?php esc_html_e( 'Send to', 'almostout' ); ?></label>
-			<input type="email" id="almostout-test-recipient" name="recipient" class="regular-text" value="<?php echo esc_attr( $current->user_email ); ?>" required />
-			<?php submit_button( __( 'Send test email', 'almostout' ), 'secondary', 'submit', false ); ?>
-			<p class="description">
-				<?php
-				printf(
-					/* translators: %s: link to WooCommerce email settings */
-					esc_html__( 'Edit the subject, heading and text in %s.', 'almostout' ),
-					'<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=email&section=almostout_reminder_email' ) ) . '">' . esc_html__( 'WooCommerce > Settings > Emails', 'almostout' ) . '</a>'
-				);
-				?>
-			</p>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="<?php echo esc_attr( self::FORM_ID ); ?>">
+			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
+			<?php wp_nonce_field( self::ACTION, '_wpnonce', false ); ?>
 		</form>
-		</div>
 		<?php
+	}
+
+	/**
+	 * Print the recipient field of that form.
+	 */
+	public static function render_recipient() {
+		echo '<input type="email" id="almostout-test-recipient" name="recipient" form="' . esc_attr( self::FORM_ID ) . '" value="' . esc_attr( wp_get_current_user()->user_email ) . '" required>';
 	}
 
 	/**
@@ -76,7 +94,9 @@ final class TestEmail {
 		$recipient = isset( $_POST['recipient'] ) ? sanitize_email( wp_unslash( $_POST['recipient'] ) ) : '';
 		$status    = is_email( $recipient ) ? ( self::send( $recipient ) ? 'sent' : 'failed' ) : 'invalid';
 
-		wp_safe_redirect( add_query_arg( self::NOTICE_KEY, $status, admin_url( 'admin.php?page=' . SettingsPage::SLUG ) ) );
+		$page = isset( $_POST['return'] ) && 'dashboard' === $_POST['return'] ? Menu::SLUG : SettingsPage::SLUG;
+
+		wp_safe_redirect( add_query_arg( self::NOTICE_KEY, $status, admin_url( 'admin.php?page=' . $page ) ) );
 		exit;
 	}
 

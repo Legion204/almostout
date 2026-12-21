@@ -12,6 +12,7 @@ use AlmostOut\Admin\Dashboard;
 use AlmostOut\Admin\Review;
 use AlmostOut\Admin\TestEmail;
 use AlmostOut\Install;
+use AlmostOut\Repository\DueList;
 use AlmostOut\Repository\Events;
 use AlmostOut\Repository\OrderResults;
 use AlmostOut\Repository\Reminders;
@@ -134,7 +135,7 @@ class DashboardTest extends TestCase {
 		( new Dashboard() )->render();
 		$html = ob_get_clean();
 		$this->assertStringContainsString( 'never guesses this number', $html );
-		$this->assertStringContainsString( 'Setup checklist', $html );
+		$this->assertStringContainsString( 'Finish setting up AlmostOut', $html );
 
 		// 2 orders × 50% × 300 = 300; − 100 discounts − (5 emails × 2 + 1 WhatsApp × 1) = 189.
 		Settings::update( array( 'ad_cost' => 300 ) );
@@ -155,6 +156,93 @@ class DashboardTest extends TestCase {
 		$html = ob_get_clean();
 		$this->assertStringContainsString( 'This is negative', $html );
 		$this->assertStringContainsString( 'is-negative', $html );
+	}
+
+	public function test_due_list_figures_for_the_dashboard() {
+		$product = $this->make_product( array( 'refill_days' => 30 ) );
+		$list    = new DueList();
+		$this->assertSame( 0, $list->due_soon_customers( 7 ) );
+		$this->assertNull( $list->next_reminder_at() );
+		$this->assertSame( array(), $list->recent( 5 ) );
+
+		// Runs out in about 5 days; the reminder goes out about 3 days before that.
+		$this->process( $this->make_order( array( 'items' => array( array( $product, 2 ) ), 'completed_days' => 55 ) ) );
+		$reminder = $this->reminders_for( 'rahim@example.com' )[0];
+		$this->assertSame( 1, $list->due_soon_customers( 7 ) );
+		$this->assertSame( 0, $list->due_soon_customers( 2 ) );
+		$this->assertSame( $reminder->remind_at, $list->next_reminder_at() );
+
+		$rows = $list->recent( 5 );
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 2, (int) $rows[0]->items[0]->quantity );
+
+		// Closed because the customer bought again: still listed, with the reordered item.
+		$repo = new Reminders();
+		$repo->close_item( (int) $rows[0]->items[0]->id, 'reordered', 'bought_again' );
+		$repo->close_if_empty( (int) $reminder->id, 'bought_again' );
+		$rows = $list->recent( 5 );
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'closed', $rows[0]->status );
+		$this->assertCount( 1, $rows[0]->items );
+		$this->assertSame( 0, $list->due_soon_customers( 7 ) );
+		$this->assertNull( $list->next_reminder_at() );
+	}
+
+	public function test_dashboard_sections_follow_real_state() {
+		update_option( 'woocommerce_almostout_reminder_settings', array( 'enabled' => 'yes' ) );
+		$this->reload_emails();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$render = static function () {
+			ob_start();
+			( new Dashboard() )->render();
+			return ob_get_clean();
+		};
+
+		$html = $render();
+		$this->assertStringContainsString( 'No customers here yet', $html );
+		$this->assertStringContainsString( 'No reminders are scheduled right now', $html );
+
+		$reminder = $this->interrupted_reminder();
+		$html     = $render();
+		$this->assertStringContainsString( '1 reminder needs review', $html );
+
+		( new Reminders() )->update( $reminder->id, array( 'reminder_state' => Reminders::STATE_SENT ) );
+		Settings::update( array( 'auto_send' => false ) );
+		$html = $render();
+		$this->assertStringContainsString( 'Automatic emails are off', $html );
+		$this->assertStringNotContainsString( 'needs review', $html );
+	}
+
+	public function test_dashboard_is_printed_once_and_marks_the_period() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		( new \AlmostOut\Admin\Menu() )->add_pages();
+		ob_start();
+		do_action( get_plugin_page_hookname( 'almostout', '' ) );
+		$html = ob_get_clean();
+		$this->assertSame( 1, substr_count( $html, '<h1>' ) );
+		$this->assertStringContainsString( '<strong aria-current="true">Last 30 days</strong>', $html );
+	}
+
+	public function test_test_email_returns_to_the_page_it_was_sent_from() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertStringContainsString( 'value="dashboard"', TestEmail::button( 'button' ) );
+		$stop = static function ( $location ) {
+			throw new \RuntimeException( $location ); // Stops before exit.
+		};
+		add_filter( 'wp_redirect', $stop );
+		foreach ( array( 'dashboard' => 'page=almostout&', '' => 'page=almostout-settings&' ) as $return => $expected ) {
+			$_POST    = array( 'recipient' => 'not-an-email', 'return' => $return );
+			$_REQUEST = array( '_wpnonce' => wp_create_nonce( TestEmail::ACTION ) );
+			try {
+				( new TestEmail() )->handle();
+				$this->fail( 'No redirect.' );
+			} catch ( \RuntimeException $e ) {
+				$this->assertStringContainsString( $expected . 'almostout_test_email=invalid', $e->getMessage() );
+			}
+		}
+		remove_filter( 'wp_redirect', $stop );
+		$_POST    = array();
+		$_REQUEST = array();
 	}
 
 	/**

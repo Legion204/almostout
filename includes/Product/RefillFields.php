@@ -7,6 +7,7 @@
 
 namespace AlmostOut\Product;
 
+use AlmostOut\Admin\Ui;
 use AlmostOut\Domain\RefillDays;
 
 defined( 'ABSPATH' ) || exit;
@@ -54,24 +55,35 @@ final class RefillFields {
 		global $product_object;
 		$value = $product_object instanceof \WC_Product ? $product_object->get_meta( self::META_KEY, true ) : '';
 
-		echo '<div class="options_group almostout-refill">';
-		woocommerce_wp_text_input(
-			array(
-				'id'                => 'almostout_refill_days',
-				'value'             => RefillDays::parse( $value ),
-				'label'             => __( 'Refill days per unit', 'almostout' ),
-				'placeholder'       => __( 'Off', 'almostout' ),
-				'desc_tip'          => true,
-				'description'       => __( 'AlmostOut: roughly how many days one unit lasts the customer (for example 30 for a monthly jar). Used to remind the customer before they run out. This is not about your stock. Leave blank or 0 to turn reminders off. For variable products this is the default for all variations.', 'almostout' ),
-				'type'              => 'number',
-				'custom_attributes' => array(
-					'min'  => '0',
-					'max'  => '3650',
-					'step' => '1',
-				),
-			)
-		);
-		echo '</div>';
+		?>
+		<div class="options_group almostout">
+			<div class="almostout-refill">
+				<p class="almostout-refill-title"><?php echo Ui::icon( 'bell' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'AlmostOut', 'almostout' ); ?></p>
+				<?php
+				woocommerce_wp_text_input(
+					array(
+						'id'                => 'almostout_refill_days',
+						'value'             => RefillDays::parse( $value ),
+						'label'             => __( 'Refill days per unit', 'almostout' ),
+						'placeholder'       => __( 'Off', 'almostout' ),
+						'description'       => __( 'days', 'almostout' ),
+						'type'              => 'number',
+						'custom_attributes' => array(
+							'min'              => '0',
+							'max'              => '3650',
+							'step'             => '1',
+							'aria-describedby' => 'almostout-refill-help',
+						),
+					)
+				);
+				?>
+				<div class="almostout-refill-help" id="almostout-refill-help">
+					<?php esc_html_e( 'How long 1 unit usually lasts the customer, for example 30 for a monthly jar. Run-out date = completed date + (refill days × quantity). Leave blank to never send reminders for this product.', 'almostout' ); ?>
+					<span class="show_if_variable"><?php esc_html_e( 'This is the default for all variations. A variation can set its own on the Variations tab.', 'almostout' ); ?></span>
+				</div>
+			</div>
+		</div>
+		<?php
 	}
 
 	/**

@@ -106,7 +106,7 @@ Yes, both.
 
 = What is deleted when I delete the plugin? =
 
-Scheduled jobs are always removed. Your AlmostOut data (reminders, contacts, statistics, settings, refill days on products and AlmostOut coupons) is deleted only if you tick "Uninstall" in AlmostOut → Settings first. Orders are never changed.
+Scheduled jobs are always removed. Your AlmostOut data (reminders, contacts, statistics, settings, refill days on products and AlmostOut coupons) is deleted only if you tick "Delete data on uninstall" in AlmostOut → Settings first. Orders are never changed.
 
 == Privacy ==
 

@@ -116,7 +116,7 @@ final class ManualConsent {
 	public static function render( $contact_id ) {
 		$contact = ( new Contacts() )->find( (int) $contact_id );
 		echo '<div class="wrap almostout">';
-		Header::render( DuePage::SLUG, __( 'Record consent', 'almostout' ) );
+		Header::render( __( 'Record consent', 'almostout' ) );
 		echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ) . '">&larr; ' . esc_html__( 'Back to Due for refill', 'almostout' ) . '</a></p>';
 		if ( ! $contact ) {
 			echo '<div class="notice notice-error"><p>' . esc_html__( 'Customer not found.', 'almostout' ) . '</p></div></div>';
@@ -155,6 +155,51 @@ final class ManualConsent {
 		</form>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Short form shown inside the Due for refill table.
+	 *
+	 * @param object $row Due list row (reminder joined with contact fields).
+	 * @return string
+	 */
+	public static function inline_form( $row ) {
+		$id      = (int) $row->id;
+		$contact = (int) $row->contact_id;
+		$name    = trim( $row->first_name . ' ' . $row->last_name );
+		$today   = wp_date( 'Y-m-d' );
+		ob_start();
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="almostout-consent-form">
+			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
+			<input type="hidden" name="contact" value="<?php echo (int) $contact; ?>">
+			<?php wp_nonce_field( self::ACTION . '_' . $contact, '_wpnonce', false ); ?>
+			<div class="almostout-field">
+				<label for="almostout-consent-note-<?php echo (int) $id; ?>">
+					<?php
+					/* translators: %s: customer name */
+					echo esc_html( sprintf( __( 'How %s agreed', 'almostout' ), '' !== $name ? $name : __( 'this customer', 'almostout' ) ) );
+					?>
+				</label>
+				<select id="almostout-consent-note-<?php echo (int) $id; ?>" name="consent_note">
+					<option><?php esc_html_e( 'Asked over WhatsApp', 'almostout' ); ?></option>
+					<option><?php esc_html_e( 'Confirmed by phone', 'almostout' ); ?></option>
+					<option><?php esc_html_e( 'In-store request', 'almostout' ); ?></option>
+				</select>
+			</div>
+			<div class="almostout-field">
+				<label for="almostout-consent-date-<?php echo (int) $id; ?>"><?php esc_html_e( 'Date agreed', 'almostout' ); ?></label>
+				<input type="date" id="almostout-consent-date-<?php echo (int) $id; ?>" name="consent_date" required max="<?php echo esc_attr( $today ); ?>" value="<?php echo esc_attr( $today ); ?>">
+			</div>
+			<label class="almostout-consent-confirm"><input type="checkbox" name="consent_confirm" value="1" required> <?php esc_html_e( 'This customer agreed to receive refill reminders.', 'almostout' ); ?></label>
+			<div class="almostout-consent-buttons">
+				<a href="<?php echo esc_url( self::form_url( $contact ) ); ?>"><?php esc_html_e( 'Write your own note', 'almostout' ); ?></a>
+				<button type="button" class="button button-small" data-almostout-close><?php esc_html_e( 'Cancel', 'almostout' ); ?></button>
+				<button type="submit" class="button button-small button-primary"><?php esc_html_e( 'Save consent', 'almostout' ); ?></button>
+			</div>
+		</form>
+		<?php
+		return ob_get_clean();
 	}
 
 	/**

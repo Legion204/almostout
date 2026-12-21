@@ -7,7 +7,10 @@
 
 namespace AlmostOut\Repository;
 
+use AlmostOut\Domain\ContactStatus;
 use AlmostOut\Install;
+use AlmostOut\Sender;
+use AlmostOut\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -16,7 +19,18 @@ defined( 'ABSPATH' ) || exit;
  */
 final class DueList {
 
-	const VIEWS = array( 'all', 'upcoming', 'overdue', 'no_email', 'needs_review' );
+	const VIEWS = array( 'all', 'ready', 'followup', 'not_emailed', 'needs_review' );
+
+	/**
+	 * SQL for ContactStatus::can_email(): fixed fragments only, no values.
+	 *
+	 * @return string
+	 */
+	private static function can_email_sql() {
+		$consent = "( c.consent_status <> 'none' AND c.consent_at IS NOT NULL AND ( c.unsubscribed_at IS NULL OR c.consent_at > c.unsubscribed_at ) )";
+		$may     = ContactStatus::MODE_OPT_OUT === ContactStatus::mode() ? "( c.unsubscribed_at IS NULL OR $consent )" : $consent;
+		return "( c.email IS NOT NULL AND c.email <> '' AND $may )";
+	}
 
 	/**
 	 * WHERE clause and values for a view and search.
@@ -29,19 +43,22 @@ final class DueList {
 		global $wpdb;
 		$sql    = "r.status = 'open'";
 		$values = array();
-		$now    = current_time( 'mysql', true );
+		$states = implode( ', ', array_fill( 0, count( Sender::manual_states() ), '%s' ) );
 
 		switch ( $view ) {
-			case 'upcoming':
-				$sql     .= ' AND r.due_at >= %s';
-				$values[] = $now;
+			case 'ready': // The reminder can still be sent, automatically or by hand.
+				$sql   .= " AND r.reminder_state IN ( $states ) AND " . self::can_email_sql();
+				$values = Sender::manual_states();
 				break;
-			case 'overdue':
-				$sql     .= ' AND r.due_at < %s';
-				$values[] = $now;
+			case 'not_emailed': // Not sent, and it cannot be: no email address, no consent or unsubscribed.
+				$sql   .= " AND r.reminder_state IN ( $states ) AND NOT " . self::can_email_sql();
+				$values = Sender::manual_states();
 				break;
-			case 'no_email':
-				$sql .= ' AND c.email_hash IS NULL';
+			case 'followup': // Reminded, ran out, not reordered, and the follow-up can still be sent.
+				$sql     .= Settings::get( 'followup_enabled' ) ? '' : ' AND 1 = 0';
+				$sql     .= " AND r.reminder_state = 'sent' AND r.followup_state IN ( $states ) AND r.due_at < %s AND " . self::can_email_sql();
+				$values   = Sender::manual_states();
+				$values[] = current_time( 'mysql', true );
 				break;
 			case 'needs_review':
 				$sql .= " AND ( r.reminder_state = 'needs_review' OR r.followup_state = 'needs_review' )";
@@ -58,7 +75,10 @@ final class DueList {
 				$sql     .= ' OR c.phone_normalized LIKE %s';
 				$values[] = '%' . $wpdb->esc_like( ltrim( $digits, '0' ) ) . '%';
 			}
-			$sql .= ' )';
+			$sql     .= " OR EXISTS ( SELECT 1 FROM %i i INNER JOIN %i p ON p.ID IN ( i.product_id, i.variation_id ) WHERE i.reminder_id = r.id AND i.status = 'open' AND p.post_title LIKE %s ) )";
+			$values[] = Install::table( 'reminder_items' );
+			$values[] = $wpdb->posts;
+			$values[] = $like;
 		}
 		return array( $sql, $values );
 	}
@@ -132,12 +152,75 @@ final class DueList {
 	}
 
 	/**
-	 * Open items for a set of reminders, grouped by reminder ID.
+	 * Customers who run out within the next days. Each customer counts once.
 	 *
-	 * @param int[] $reminder_ids Reminder IDs.
+	 * @param int $days Days.
+	 * @return int
+	 */
+	public function due_soon_customers( $days ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table; changes constantly.
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(DISTINCT contact_id) FROM %i WHERE status = 'open' AND due_at >= %s AND due_at < %s",
+				Install::table( 'reminders' ),
+				current_time( 'mysql', true ),
+				gmdate( 'Y-m-d H:i:s', time() + $days * DAY_IN_SECONDS )
+			)
+		);
+	}
+
+	/**
+	 * When the next reminder email is planned, in UTC, or null if none is.
+	 *
+	 * @return string|null
+	 */
+	public function next_reminder_at() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table; changes constantly.
+		return $wpdb->get_var( $wpdb->prepare( "SELECT MIN(remind_at) FROM %i WHERE status = 'open' AND reminder_state = 'scheduled'", Install::table( 'reminders' ) ) );
+	}
+
+	/**
+	 * Reminders that changed last: open ones, and closed ones the customer reordered.
+	 * Each row has its items (open, or reordered when the reminder is closed) in ->items.
+	 *
+	 * @param int $limit Rows.
+	 * @return object[]
+	 */
+	public function recent( $limit ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom tables; changes constantly.
+		$rows = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT r.*, c.first_name, c.last_name FROM %i r INNER JOIN %i c ON c.id = r.contact_id
+				WHERE r.status = 'open' OR EXISTS ( SELECT 1 FROM %i i WHERE i.reminder_id = r.id AND i.status = 'reordered' )
+				ORDER BY r.updated_at DESC, r.id DESC LIMIT %d",
+				Install::table( 'reminders' ),
+				Install::table( 'contacts' ),
+				Install::table( 'reminder_items' ),
+				$limit
+			)
+		);
+
+		$ids       = wp_list_pluck( $rows, 'id' );
+		$open      = $this->items( $ids );
+		$reordered = $this->items( $ids, 'reordered' );
+		foreach ( $rows as $row ) {
+			$items      = 'open' === $row->status ? $open : $reordered;
+			$row->items = isset( $items[ (int) $row->id ] ) ? $items[ (int) $row->id ] : array();
+		}
+		return $rows;
+	}
+
+	/**
+	 * Items for a set of reminders, grouped by reminder ID.
+	 *
+	 * @param int[]  $reminder_ids Reminder IDs.
+	 * @param string $status       Item status.
 	 * @return array<int,object[]>
 	 */
-	public function items( array $reminder_ids ) {
+	public function items( array $reminder_ids, $status = 'open' ) {
 		global $wpdb;
 		$reminder_ids = array_values( array_filter( array_map( 'absint', $reminder_ids ) ) );
 		if ( ! $reminder_ids ) {
@@ -147,8 +230,8 @@ final class DueList {
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $in holds %d placeholders only.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT * FROM %i WHERE status = 'open' AND reminder_id IN ($in) ORDER BY due_at, id",
-				array_merge( array( Install::table( 'reminder_items' ) ), $reminder_ids )
+				"SELECT * FROM %i WHERE status = %s AND reminder_id IN ($in) ORDER BY due_at, id",
+				array_merge( array( Install::table( 'reminder_items' ), $status ), $reminder_ids )
 			)
 		);
 		// phpcs:enable

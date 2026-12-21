@@ -16,6 +16,96 @@ use AlmostOut\Tests\TestCase;
  */
 class SettingsAndProductTest extends TestCase {
 
+	public function test_product_field_shows_the_saved_refill_days_and_loads_its_styles() {
+		require_once WC_ABSPATH . 'includes/admin/wc-meta-box-functions.php';
+		global $product_object;
+		$product_object = $this->make_product( array( 'name' => 'Ghee', 'refill_days' => 30 ) );
+		ob_start();
+		( new RefillFields() )->render_product_field();
+		$html           = ob_get_clean();
+		$product_object = null;
+		$this->assertMatchesRegularExpression( '/name="almostout_refill_days"[^>]* value="30"/', $html );
+		$this->assertStringContainsString( 'aria-describedby="almostout-refill-help"', $html );
+
+		$menu = new \AlmostOut\Admin\Menu();
+		foreach ( array( 'post' => false, 'product' => true ) as $type => $loaded ) {
+			wp_dequeue_style( 'almostout-admin' );
+			set_current_screen( $type );
+			$menu->enqueue( 'post.php' );
+			$this->assertSame( $loaded, wp_style_is( 'almostout-admin' ), $type );
+		}
+	}
+
+	/**
+	 * Saving the page untouched must change nothing: a field missing from the form would silently reset its setting.
+	 */
+	public function test_saving_the_settings_page_unchanged_keeps_every_setting() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$product = $this->make_product( array( 'name' => 'Ghee' ) );
+		foreach ( array( true, false ) as $on ) {
+			\AlmostOut\Settings::update(
+				array(
+					'auto_send'                => $on,
+					'reminder_days_before'     => 4,
+					'group_window_days'        => 9,
+					'consent_mode'             => $on ? 'opt_in' : 'opt_out',
+					'consent_text'             => 'Yes & "please"',
+					'optout_text'              => 'No <3 thanks',
+					'followup_enabled'         => $on,
+					'followup_days_after'      => 6,
+					'coupon_type'              => 'fixed_cart',
+					'coupon_amount'            => 12.5,
+					'coupon_expiry_days'       => 8,
+					'coupon_min_spend'         => 20,
+					'coupon_excluded_products' => array( $product->get_id() ),
+					'whatsapp_message'         => 'Hi {first_name}: {reorder_link}',
+					'ad_cost'                  => $on ? 150.25 : null,
+					'return_anyway_pct'        => 40,
+					'cost_per_email'           => 0.01,
+					'cost_per_whatsapp'        => 0.05,
+					'delete_data_on_uninstall' => $on,
+				)
+			);
+			$page = new \AlmostOut\Admin\SettingsPage();
+			ob_start();
+			$page->render();
+			$html = ob_get_clean();
+
+			$doc = new \DOMDocument();
+			libxml_use_internal_errors( true );
+			$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+			libxml_clear_errors();
+			$pairs = array();
+			foreach ( ( new \DOMXPath( $doc ) )->query( '//form[@id="almostout-settings-form"]//*[starts-with(@name, "almostout_settings[")]' ) as $el ) {
+				$name = rawurlencode( $el->getAttribute( 'name' ) ) . '=';
+				if ( 'select' === $el->nodeName ) {
+					foreach ( $el->getElementsByTagName( 'option' ) as $option ) {
+						if ( $option->hasAttribute( 'selected' ) ) {
+							$pairs[] = $name . rawurlencode( $option->getAttribute( 'value' ) );
+						}
+					}
+				} elseif ( 'textarea' === $el->nodeName ) {
+					$pairs[] = $name . rawurlencode( $el->textContent );
+				} elseif ( ! in_array( $el->getAttribute( 'type' ), array( 'checkbox', 'radio' ), true ) || $el->hasAttribute( 'checked' ) ) {
+					$pairs[] = $name . rawurlencode( $el->getAttribute( 'value' ) );
+				}
+			}
+			parse_str( implode( '&', $pairs ), $post );
+			$this->assertEquals( \AlmostOut\Settings::all(), $page->sanitize( $post['almostout_settings'] ) );
+		}
+	}
+
+	public function test_settings_page_sends_the_test_email_from_its_own_form() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator', 'user_email' => 'owner@example.com' ) ) );
+		ob_start();
+		( new \AlmostOut\Admin\SettingsPage() )->render();
+		$html = ob_get_clean();
+		$this->assertSame( 2, substr_count( $html, '<form' ) );
+		$this->assertStringContainsString( 'class="button" form="almostout-test-form"', $html );
+		$this->assertStringContainsString( 'class="button button-primary" form="almostout-settings-form"', $html );
+		$this->assertMatchesRegularExpression( '/name="recipient" form="almostout-test-form" value="owner@example.com"/', $html );
+	}
+
 	public function test_ad_cost_has_no_invented_default() {
 		delete_option( Settings::OPTION );
 		$this->assertNull( Settings::get( 'ad_cost' ) );

@@ -18,6 +18,7 @@ use AlmostOut\Repository\Links;
 use AlmostOut\Repository\Reminders;
 use AlmostOut\Scan;
 use AlmostOut\Scheduler;
+use AlmostOut\Sender;
 use AlmostOut\Settings;
 use AlmostOut\Tests\TestCase;
 
@@ -226,19 +227,87 @@ class DueTest extends TestCase {
 		$list   = new DueList();
 		$counts = $list->counts();
 		$this->assertSame( 2, $counts['all'] );
-		$this->assertSame( 1, $counts['upcoming'] );
-		$this->assertSame( 1, $counts['overdue'] );
-		$this->assertSame( 1, $counts['no_email'] );
+		$this->assertSame( 1, $counts['ready'] );
+		$this->assertSame( 0, $counts['followup'] );
+		$this->assertSame( 1, $counts['not_emailed'] );
 		$this->assertSame( 0, $counts['needs_review'] );
 
-		$no_email = $list->query( array( 'view' => 'no_email' ) )['rows'];
+		$no_email = $list->query( array( 'view' => 'not_emailed' ) )['rows'];
 		$this->assertSame( 'Karim', $no_email[0]->first_name );
 		$this->assertNull( $no_email[0]->email );
 
 		$this->assertSame( 1, $list->query( array( 'search' => '01999 888' ) )['total'] );
 		$this->assertSame( 1, $list->query( array( 'search' => 'rahim@' ) )['total'] );
 		$this->assertSame( 0, $list->query( array( 'search' => 'nobody' ) )['total'] );
+		$this->assertSame( 'Karim', $list->query( array( 'search' => 'hone' ) )['rows'][0]->first_name ); // By product.
+		$this->assertSame( 1, $list->query( array( 'view' => 'ready', 'search' => 'ghee' ) )['total'] );
+		$this->assertSame( 0, $list->query( array( 'view' => 'ready', 'search' => 'honey' ) )['total'] );
 		$this->assertCount( 1, $list->query( array( 'per_page' => 1, 'paged' => 2 ) )['rows'] );
+	}
+
+	/**
+	 * The tabs are SQL, the badges and buttons are PHP: both must agree for every kind of customer.
+	 */
+	public function test_views_match_contact_status_and_manual_send_rules() {
+		global $wpdb;
+		$contacts = Install::table( 'contacts' );
+		$now      = time();
+		$ago      = static fn( $days ) => gmdate( 'Y-m-d H:i:s', $now - $days * DAY_IN_SECONDS );
+		$kinds    = array(
+			'none'         => array(),
+			'agreed'       => array( 'consent_status' => 'checkout', 'consent_at' => $ago( 5 ) ),
+			'unsubscribed' => array( 'consent_status' => 'checkout', 'consent_at' => $ago( 5 ), 'unsubscribed_at' => $ago( 2 ) ),
+			'agreed-again' => array( 'consent_status' => 'manual', 'consent_at' => $ago( 1 ), 'unsubscribed_at' => $ago( 2 ) ),
+			'only-unsub'   => array( 'unsubscribed_at' => $ago( 2 ) ),
+		);
+		foreach ( $kinds as $kind => $fields ) {
+			foreach ( array( 'none', 'scheduled', 'skipped', 'cancelled', 'claimed', 'needs_review', 'sent' ) as $state ) {
+				foreach ( array( 3, -3 ) as $days ) {
+					$wpdb->insert( $contacts, $fields + array( 'email' => "$kind-$state-$days@example.com", 'email_hash' => hash( 'sha256', "$kind$state$days" ), 'consent_status' => 'none', 'created_at' => $ago( 9 ), 'updated_at' => $ago( 9 ) ) );
+					$wpdb->insert( Install::table( 'reminders' ), array( 'contact_id' => $wpdb->insert_id, 'due_at' => $ago( $days ), 'reminder_state' => $state, 'created_at' => $ago( 9 ), 'updated_at' => $ago( 9 ) ) );
+				}
+			}
+		}
+		$list = new DueList();
+		foreach ( array( 'opt_in', 'opt_out' ) as $mode ) {
+			foreach ( array( true, false ) as $followups ) {
+				Settings::update( array( 'consent_mode' => $mode, 'followup_enabled' => $followups ) );
+				$ids  = static fn( $rows ) => array_map( 'intval', array_values( wp_list_pluck( $rows, 'id' ) ) );
+				$all  = $list->query( array( 'per_page' => 500 ) )['rows'];
+				$this->assertCount( 70, $all );
+				$want = array(
+					'ready'       => array_filter( $all, static fn( $r ) => null === Sender::manual_block_reason( $r, $r, 'reminder' ) ),
+					'followup'    => array_filter( $all, static fn( $r ) => null === Sender::manual_block_reason( $r, $r, 'followup' ) && strtotime( $r->due_at . ' UTC' ) < $now ),
+					'not_emailed' => array_filter( $all, static fn( $r ) => in_array( $r->reminder_state, Sender::manual_states(), true ) && ! \AlmostOut\Domain\ContactStatus::can_email( $r ) ),
+				);
+				foreach ( $want as $view => $rows ) {
+					$this->assertSame( $ids( $rows ), $ids( $list->query( array( 'view' => $view, 'per_page' => 500 ) )['rows'] ), "$mode $view" );
+				}
+			}
+		}
+	}
+
+	public function test_due_page_keeps_filter_and_search_together() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		set_current_screen( 'almostout_page_almostout-due' );
+		$_GET = array( 'view' => 'ready', 's' => 'dog & cat' );
+		ob_start();
+		( new \AlmostOut\Admin\DuePage() )->render();
+		$html = ob_get_clean();
+		$_GET = array();
+
+		$this->assertStringContainsString( 'Automatic emails: On', $html );
+		$this->assertStringContainsString( 'Scan past orders (180 days)', $html );
+		$this->assertStringContainsString( 'view=not_emailed&#038;s=dog%20%26%20cat', $html );
+		$this->assertMatchesRegularExpression( '/view=ready[^"]*" aria-current="page"/', $html );
+		$this->assertStringContainsString( 'name="view" value="ready"', $html );
+		$this->assertStringContainsString( 'No customers match', $html );
+		$this->assertStringNotContainsString( 'Needs review (', $html );
+
+		Settings::update( array( 'auto_send' => false ) );
+		ob_start();
+		( new \AlmostOut\Admin\DuePage() )->render();
+		$this->assertStringContainsString( 'Automatic emails: Off', ob_get_clean() );
 	}
 
 	public function test_due_table_renders_rows_with_reasons() {
@@ -254,13 +323,18 @@ class DueTest extends TestCase {
 		$html = ob_get_clean();
 
 		$this->assertStringContainsString( 'Rahim', $html );
-		$this->assertStringContainsString( 'Pure Ghee × 1', $html );
+		$this->assertStringContainsString( 'Pure Ghee · 1 unit', $html );
 		$this->assertStringContainsString( 'Message on WhatsApp', $html );
-		$this->assertStringContainsString( 'Planned for', $html );
+		$this->assertStringContainsString( '30 days per unit', $html );
+		$this->assertStringContainsString( 'Reminder scheduled', $html );
+		$this->assertStringContainsString( 'Auto-send', $html );
 		$this->assertStringContainsString( 'Karim', $html );
-		$this->assertStringContainsString( 'No email address', $html );
-		$this->assertStringContainsString( 'Needs consent first', $html );
+		$this->assertStringContainsString( 'Phone only', $html );
+		$this->assertStringContainsString( 'WhatsApp needs consent first', $html );
 		$this->assertStringContainsString( 'action=consent', $html );
+		// Only Karim, who has not agreed, gets the consent form in the table.
+		$this->assertSame( 1, substr_count( $html, 'class="almostout-consent-form"' ) );
+		$this->assertStringContainsString( 'How Karim', $html );
 	}
 
 	/**

@@ -79,8 +79,8 @@ final class Checklist {
 				'key'      => 'refill_days',
 				'done'     => self::has_refill_products(),
 				'optional' => false,
-				'label'    => __( 'Set refill days on your products', 'almostout' ),
-				'help'     => __( 'In each product, under General, enter how many days one unit usually lasts. Products without refill days never get reminders.', 'almostout' ),
+				'label'    => __( 'Set refill days on products', 'almostout' ),
+				'help'     => __( 'Products without refill days never get reminders.', 'almostout' ),
 				'url'      => admin_url( 'edit.php?post_type=product' ),
 				'link'     => __( 'Go to products', 'almostout' ),
 			),
@@ -88,8 +88,8 @@ final class Checklist {
 				'key'      => 'email_enabled',
 				'done'     => self::reminder_email_enabled(),
 				'optional' => false,
-				'label'    => __( 'Turn on the reminder email', 'almostout' ),
-				'help'     => __( 'It is in WooCommerce → Settings → Emails, where you can also edit its wording.', 'almostout' ),
+				'label'    => __( 'Enable reminder email', 'almostout' ),
+				'help'     => __( 'Turn on the AlmostOut email in WooCommerce.', 'almostout' ),
 				'url'      => admin_url( 'admin.php?page=wc-settings&tab=email&section=almostout_reminder_email' ),
 				'link'     => __( 'Open email settings', 'almostout' ),
 			),
@@ -97,8 +97,8 @@ final class Checklist {
 				'key'      => 'test_email',
 				'done'     => (bool) get_option( TestEmail::SENT_OPT ),
 				'optional' => false,
-				'label'    => __( 'Send yourself a test email', 'almostout' ),
-				'help'     => __( 'Check that it arrives and looks right. If it does not arrive, your site cannot send email yet.', 'almostout' ),
+				'label'    => __( 'Send a test email', 'almostout' ),
+				'help'     => __( 'Make sure emails are working.', 'almostout' ),
 				'url'      => $settings . '#almostout-test-email',
 				'link'     => __( 'Send a test', 'almostout' ),
 			),
@@ -106,8 +106,8 @@ final class Checklist {
 				'key'      => 'ad_cost',
 				'done'     => Settings::has_ad_cost(),
 				'optional' => true,
-				'label'    => __( 'Enter what an ad costs you per order', 'almostout' ),
-				'help'     => __( 'Needed for the savings estimate. Without it, the dashboard shows activity only.', 'almostout' ),
+				'label'    => __( 'Enter your ad cost per order', 'almostout' ),
+				'help'     => __( 'Needed for the savings estimate.', 'almostout' ),
 				'url'      => $settings,
 				'link'     => __( 'Open settings', 'almostout' ),
 			),
@@ -115,8 +115,8 @@ final class Checklist {
 				'key'      => 'scan',
 				'done'     => 'done' === Scan::state()['status'],
 				'optional' => true,
-				'label'    => __( 'Find customers from your past orders', 'almostout' ),
-				'help'     => __( 'Lists customers from the last 180 days who are due for a refill. They are never emailed automatically.', 'almostout' ),
+				'label'    => __( 'Scan past orders', 'almostout' ),
+				'help'     => __( 'Finds customers who are due now. They are never emailed automatically.', 'almostout' ),
 				'url'      => admin_url( 'admin.php?page=' . DuePage::SLUG ),
 				'link'     => __( 'Open Due for refill', 'almostout' ),
 			),
@@ -146,31 +146,68 @@ final class Checklist {
 		$hidden = (bool) get_option( self::HIDDEN_OPTION );
 		$done   = count( array_filter( wp_list_pluck( $items, 'done' ) ) );
 
+		$total = count( $items );
+
 		if ( $hidden ) {
 			echo '<p>' . self::toggle_form( false, __( 'Show the setup checklist', 'almostout' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in toggle_form().
 			return;
 		}
-
-		echo '<div class="almostout-box almostout-checklist"><h2>' . esc_html__( 'Setup checklist', 'almostout' ) . '</h2>';
-		/* translators: 1: steps done, 2: total steps */
-		echo '<p class="almostout-muted">' . esc_html( sprintf( __( '%1$d of %2$d done.', 'almostout' ), $done, count( $items ) ) ) . '</p>';
-		// The text above says the same; the bar is decoration.
-		printf( '<div class="almostout-progress" aria-hidden="true"><span style="width:%d%%"></span></div><ul>', (int) round( 100 * $done / max( 1, count( $items ) ) ) );
-		foreach ( $items as $item ) {
-			printf(
-				'<li class="%1$s"><span class="dashicons %2$s" aria-hidden="true"></span> <strong>%3$s</strong>%4$s<span class="screen-reader-text"> (%5$s)</span><br><span class="almostout-muted">%6$s</span>%7$s</li>',
-				esc_attr( $item['done'] ? 'is-done' : 'is-todo' ),
-				esc_attr( $item['done'] ? 'dashicons-yes-alt' : 'dashicons-marker' ),
-				esc_html( $item['label'] ),
-				$item['optional'] ? ' <span class="almostout-muted">' . esc_html__( '(optional)', 'almostout' ) . '</span>' : '',
-				esc_html( $item['done'] ? __( 'done', 'almostout' ) : __( 'not done', 'almostout' ) ),
-				esc_html( $item['help'] ),
-				$item['done'] ? '' : ' <a href="' . esc_url( $item['url'] ) . '">' . esc_html( $item['link'] ) . '</a>'
-			);
-		}
-		echo '</ul>';
-		echo self::toggle_form( true, __( 'Hide checklist', 'almostout' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in toggle_form().
-		echo '</div>';
+		?>
+		<section class="almostout-box almostout-checklist">
+			<div class="almostout-checklist-head">
+				<div>
+					<h2><?php echo esc_html( $done < $total ? __( 'Finish setting up AlmostOut', 'almostout' ) : __( 'AlmostOut is set up', 'almostout' ) ); ?></h2>
+					<div class="almostout-muted">
+						<?php
+						echo esc_html( self::required_done( $items ) ? __( 'Reminders are ready to go out.', 'almostout' ) : __( 'Just a few steps to get started.', 'almostout' ) );
+						echo ' ' . self::toggle_form( true, __( 'Hide checklist', 'almostout' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in toggle_form().
+						?>
+					</div>
+				</div>
+				<div class="almostout-checklist-progress">
+					<?php // The text beside it says the same; the bar is decoration. ?>
+					<div class="almostout-progress" aria-hidden="true"><span style="width:<?php echo (int) round( 100 * $done / max( 1, $total ) ); ?>%"></span></div>
+					<strong>
+						<?php
+						/* translators: 1: steps done, 2: total steps */
+						echo esc_html( sprintf( __( '%1$d of %2$d', 'almostout' ), $done, $total ) );
+						?>
+						<span class="screen-reader-text"><?php esc_html_e( 'steps done', 'almostout' ); ?></span>
+					</strong>
+				</div>
+			</div>
+			<ol class="almostout-steps">
+				<?php foreach ( array_values( $items ) as $i => $item ) : ?>
+					<li>
+						<?php
+						if ( $item['done'] ) {
+							echo Ui::icon( 'yes-alt' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon().
+						} else {
+							echo '<span class="almostout-step-number" aria-hidden="true">' . (int) ( $i + 1 ) . '</span>';
+						}
+						?>
+						<div>
+							<strong><?php echo esc_html( ( $i + 1 ) . '. ' . $item['label'] ); ?></strong>
+							<span class="screen-reader-text"><?php echo esc_html( $item['done'] ? __( '(done)', 'almostout' ) : __( '(not done)', 'almostout' ) ); ?></span>
+							<p class="almostout-muted">
+								<?php
+								echo esc_html( $item['help'] );
+								echo $item['optional'] ? ' ' . esc_html__( '(optional)', 'almostout' ) : '';
+								?>
+							</p>
+							<?php
+							if ( ! $item['done'] ) {
+								echo 'test_email' === $item['key']
+									? TestEmail::button( 'button button-primary' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in post_button().
+									: '<a href="' . esc_url( $item['url'] ) . '">' . esc_html( $item['link'] ) . '</a>';
+							}
+							?>
+						</div>
+					</li>
+				<?php endforeach; ?>
+			</ol>
+		</section>
+		<?php
 	}
 
 	/**
