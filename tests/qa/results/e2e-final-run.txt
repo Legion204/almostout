@@ -1,0 +1,13 @@
+
+Running 8 tests using 1 worker
+
+  ✓  1 specs/01-refill-journey.spec.ts:14:1 › refill journey: reminder, email, reorder link, second order cancels the reminder (57.7s)
+  ✓  2 specs/02-guest-reorder-before-send.spec.ts:9:1 › guest order schedules a reminder; buying again first cancels the pending send (32.6s)
+  ✓  3 specs/03-admin-tools.spec.ts:10:1 › manual send, out of stock handling, WhatsApp message and unsubscribe (29.7s)
+  ✓  4 specs/04-security.spec.ts:8:1 › admin screens and actions need manage_woocommerce and a valid nonce (15.7s)
+  ✓  5 specs/04-security.spec.ts:38:1 › invalid reorder and unsubscribe tokens do nothing (3.9s)
+  ✓  6 specs/04-security.spec.ts:52:1 › customer names with HTML are shown as text, never run (14.3s)
+  ✓  7 specs/05-reactivation.spec.ts:8:1 › deactivate + activate on the Plugins screen keeps the planned reminder job (22.9s)
+  ✓  8 specs/06-repeat-order-cancelled.spec.ts:10:1 › cancelling the repeat order reopens the earlier cycle (26.9s)
+
+  8 passed (3.5m)

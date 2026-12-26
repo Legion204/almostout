@@ -86,6 +86,7 @@ final class Scheduler {
 		add_action( 'woocommerce_order_refunded', array( $this, 'handle_partial_refund' ), 10, 1 );
 
 		add_action( 'action_scheduler_init', array( $this, 'ensure_sweep' ) );
+		add_action( 'action_scheduler_init', array( $this, 'maybe_restore_jobs' ) );
 
 		add_action( 'update_option_' . Settings::OPTION, array( $this, 'settings_changed' ), 10, 2 );
 		add_action( self::HOOK_RECONCILE, array( $this, 'reconcile_all' ) );
@@ -247,7 +248,8 @@ final class Scheduler {
 			if ( ! $item instanceof \WC_Order_Item_Product ) {
 				continue;
 			}
-			if ( $this->reminders->find_item_by_order_item( $item_id ) ) {
+			$existing = $this->reminders->find_item_by_order_item( $item_id );
+			if ( $existing && ! Reminders::is_reopenable( $existing ) ) {
 				continue; // Already tracked: duplicate prevention.
 			}
 			$product = $item->get_product();
@@ -266,19 +268,19 @@ final class Scheduler {
 			$reminder    = $this->reminders->find_group( $contact_id, $due, (int) Settings::get( 'group_window_days' ), $future, $source );
 			$reminder_id = $reminder ? (int) $reminder->id : $this->reminders->create( $contact_id, $due, $source );
 
-			$new = $this->reminders->add_item(
-				array(
-					'reminder_id'      => $reminder_id,
-					'contact_id'       => $contact_id,
-					'order_id'         => $order->get_id(),
-					'order_item_id'    => $item_id,
-					'product_id'       => $item->get_product_id(),
-					'variation_id'     => $item->get_variation_id(),
-					'quantity'         => $qty,
-					'order_created_at' => $this->mysql( $order->get_date_created() ),
-					'due_at'           => $due,
-				)
+			$data = array(
+				'reminder_id'      => $reminder_id,
+				'contact_id'       => $contact_id,
+				'order_id'         => $order->get_id(),
+				'order_item_id'    => $item_id,
+				'product_id'       => $item->get_product_id(),
+				'variation_id'     => $item->get_variation_id(),
+				'quantity'         => $qty,
+				'order_created_at' => $this->mysql( $order->get_date_created() ),
+				'due_at'           => $due,
 			);
+			// An order completed again after it was cancelled or restored from the trash: track it again.
+			$new = $existing ? $this->reminders->reopen_item( (int) $existing->id, $data ) : $this->reminders->add_item( $data );
 			if ( $new ) {
 				++$created;
 				$touched[ $reminder_id ] = true;
@@ -357,10 +359,12 @@ final class Scheduler {
 	 * After the first reminder was sent: schedule the follow-up (if enabled) X days after the
 	 * due date, or after the first email if that was sent later.
 	 *
-	 * @param int $reminder_id Reminder ID.
+	 * @param int  $reminder_id Reminder ID.
+	 * @param bool $future_only Plan it only if its time is still to come (when planning it
+	 *                          again later, so a follow-up is never sent late).
 	 * @return bool
 	 */
-	public function schedule_followup( $reminder_id ) {
+	public function schedule_followup( $reminder_id, $future_only = false ) {
 		if ( ! Settings::get( 'followup_enabled' ) || ! Settings::get( 'auto_send' ) ) {
 			return false;
 		}
@@ -374,6 +378,9 @@ final class Scheduler {
 			(int) Settings::get( 'followup_days_after' ),
 			$this->tz()
 		);
+		if ( $future_only && $at <= $this->now() ) {
+			return false;
+		}
 		if ( ! $this->reminders->transition( $reminder_id, 'followup', Reminders::STATE_NONE, Reminders::STATE_SCHEDULED, array( 'followup_at' => $at->format( 'Y-m-d H:i:s' ) ) ) ) {
 			return false;
 		}
@@ -396,27 +403,45 @@ final class Scheduler {
 	/**
 	 * Schedule an unscheduled live reminder, or cancel a scheduled one whose customer can no
 	 * longer be emailed. A scheduled send that may still go out keeps its time (including
-	 * out-of-stock retries).
+	 * out-of-stock retries). The follow-up is handled the same way.
 	 *
 	 * @param object $reminder Reminder row.
 	 */
 	private function recheck( $reminder ) {
-		if ( ! $reminder || 'live' !== $reminder->source || 'open' !== $reminder->status ) {
+		if ( ! $reminder || 'open' !== $reminder->status ) {
 			return;
 		}
-		if ( Reminders::STATE_NONE === $reminder->reminder_state ) {
-			$this->maybe_schedule( (int) $reminder->id );
-		} elseif ( Reminders::STATE_SCHEDULED === $reminder->reminder_state && ( ! Settings::get( 'auto_send' ) || ! ContactStatus::can_email( $this->contacts->find( (int) $reminder->contact_id ) ) ) ) {
-			$this->maybe_schedule( (int) $reminder->id ); // Unschedules: automatic sending is off or the customer cannot be emailed.
+		$can_email = Settings::get( 'auto_send' ) && ContactStatus::can_email( $this->contacts->find( (int) $reminder->contact_id ) );
+		if ( 'live' === $reminder->source ) {
+			if ( Reminders::STATE_NONE === $reminder->reminder_state ) {
+				$this->maybe_schedule( (int) $reminder->id );
+			} elseif ( Reminders::STATE_SCHEDULED === $reminder->reminder_state && ! $can_email ) {
+				$this->maybe_schedule( (int) $reminder->id ); // Unschedules: automatic sending is off or the customer cannot be emailed.
+			}
 		}
-		if ( ! Settings::get( 'auto_send' ) && Reminders::STATE_SCHEDULED === $reminder->followup_state ) {
-			$this->unschedule( (int) $reminder->id, self::HOOK_FOLLOWUP );
-			$this->reminders->transition( (int) $reminder->id, 'followup', Reminders::STATE_SCHEDULED, Reminders::STATE_NONE, array( 'followup_at' => null ) );
+		$this->recheck_followup( $reminder, $can_email && Settings::get( 'followup_enabled' ) );
+	}
+
+	/**
+	 * Cancel a planned follow-up that can no longer go out (automatic sending or follow-ups
+	 * are off, or the customer unsubscribed or withdrew consent), or plan it again once it
+	 * can, if its time is still to come.
+	 *
+	 * @param object $reminder Reminder row.
+	 * @param bool   $allowed  Whether a follow-up may be sent to this customer now.
+	 */
+	private function recheck_followup( $reminder, $allowed ) {
+		$reminder_id = (int) $reminder->id;
+		if ( Reminders::STATE_SCHEDULED === $reminder->followup_state && ! $allowed ) {
+			$this->unschedule( $reminder_id, self::HOOK_FOLLOWUP );
+			$this->reminders->transition( $reminder_id, 'followup', Reminders::STATE_SCHEDULED, Reminders::STATE_NONE, array( 'followup_at' => null ) );
+		} elseif ( $allowed && Reminders::STATE_NONE === $reminder->followup_state && Reminders::STATE_SENT === $reminder->reminder_state ) {
+			$this->schedule_followup( $reminder_id, true );
 		}
 	}
 
 	/**
-	 * When "who gets reminders" or automatic sending changes, re-check unsent reminders in the background.
+	 * When "who gets reminders", automatic sending or follow-ups change, re-check planned sends in the background.
 	 *
 	 * @param mixed $old_value Old settings.
 	 * @param mixed $new_value New settings.
@@ -426,16 +451,18 @@ final class Scheduler {
 		$new_mode = is_array( $new_value ) && isset( $new_value['consent_mode'] ) ? $new_value['consent_mode'] : 'opt_out';
 		$old_auto = ! is_array( $old_value ) || ! isset( $old_value['auto_send'] ) || (bool) $old_value['auto_send'];
 		$new_auto = ! is_array( $new_value ) || ! isset( $new_value['auto_send'] ) || (bool) $new_value['auto_send'];
-		if ( ( $old_mode !== $new_mode || $old_auto !== $new_auto ) && function_exists( 'as_enqueue_async_action' ) && ! as_has_scheduled_action( self::HOOK_RECONCILE, array(), self::GROUP ) ) {
+		$old_fu   = is_array( $old_value ) && ! empty( $old_value['followup_enabled'] );
+		$new_fu   = is_array( $new_value ) && ! empty( $new_value['followup_enabled'] );
+		if ( ( $old_mode !== $new_mode || $old_auto !== $new_auto || $old_fu !== $new_fu ) && function_exists( 'as_enqueue_async_action' ) && ! as_has_scheduled_action( self::HOOK_RECONCILE, array(), self::GROUP ) ) {
 			as_enqueue_async_action( self::HOOK_RECONCILE, array(), self::GROUP );
 		}
 	}
 
 	/**
-	 * Re-check every unsent live reminder against the current mode.
+	 * Re-check every unsent live reminder and every follow-up against the current settings.
 	 */
 	public function reconcile_all() {
-		foreach ( $this->reminders->unsent_live_ids() as $reminder_id ) {
+		foreach ( $this->reminders->reconcile_ids() as $reminder_id ) {
 			$this->recheck( $this->reminders->find( $reminder_id ) );
 		}
 	}
@@ -503,6 +530,33 @@ final class Scheduler {
 		foreach ( array_keys( $touch ) as $reminder_id ) {
 			$this->after_items_changed( $reminder_id, 'order_cancelled' );
 		}
+		$this->reopen_reordered( (int) $order_id );
+	}
+
+	/**
+	 * A repeat order that closed earlier cycles as "bought again" was cancelled, failed,
+	 * refunded or trashed: the customer did not really buy again, so those cycles go on.
+	 * A reopened reminder is planned again like any other (never late: one whose time has
+	 * passed waits on the Due page); the send-time checks still catch any other later order.
+	 *
+	 * @param int        $order_id    The repeat order.
+	 * @param int[]|null $product_ids Only items for these products (a partial refund), or null for all.
+	 */
+	private function reopen_reordered( $order_id, $product_ids = null ) {
+		$touch = array();
+		foreach ( $this->reminders->items_reordered_by( $order_id ) as $item ) {
+			if ( null !== $product_ids && ! in_array( (int) $item->product_id, $product_ids, true ) ) {
+				continue;
+			}
+			if ( $this->reminders->reopen_reordered_item( (int) $item->id ) ) {
+				$touch[ (int) $item->reminder_id ] = true;
+			}
+		}
+		foreach ( array_keys( $touch ) as $reminder_id ) {
+			$this->reminders->reopen( $reminder_id );
+			$this->refresh_due( $reminder_id );
+			$this->recheck( $this->reminders->find( $reminder_id ) );
+		}
 	}
 
 	/**
@@ -558,6 +612,67 @@ final class Scheduler {
 		foreach ( array_keys( $touch ) as $reminder_id ) {
 			$this->after_items_changed( $reminder_id, 'refunded' );
 		}
+
+		// Products this order no longer really bought (every unit refunded): earlier cycles it closed go on.
+		$bought = array();
+		foreach ( $order->get_items() as $line_id => $line ) {
+			if ( $line instanceof \WC_Order_Item_Product && $line->get_product_id() ) {
+				$pid            = (int) $line->get_product_id();
+				$bought[ $pid ] = ( isset( $bought[ $pid ] ) ? $bought[ $pid ] : 0 ) + (int) $line->get_quantity() + (int) $order->get_qty_refunded_for_item( $line_id );
+			}
+		}
+		$refunded = array_keys(
+			array_filter(
+				$bought,
+				static function ( $qty ) {
+					return $qty <= 0;
+				}
+			)
+		);
+		if ( $refunded ) {
+			$this->reopen_reordered( (int) $order_id, $refunded );
+		}
+	}
+
+	/**
+	 * After the plugin was activated again: put back the jobs that deactivation removed.
+	 */
+	public function maybe_restore_jobs() {
+		if ( ! get_option( Install::RESTORE_JOBS_OPTION ) ) {
+			return;
+		}
+		delete_option( Install::RESTORE_JOBS_OPTION );
+		$this->restore_jobs();
+	}
+
+	/**
+	 * Schedule a job again for every planned send that has none. A reminder is planned again
+	 * from its due date (so one whose due date passed meanwhile is not emailed late, as
+	 * everywhere else); a follow-up keeps its planned time.
+	 *
+	 * @return int Jobs scheduled.
+	 */
+	public function restore_jobs() {
+		if ( ! function_exists( 'as_has_scheduled_action' ) ) {
+			return 0;
+		}
+		$restored = 0;
+		foreach ( $this->reminders->unsent_live_ids() as $reminder_id ) {
+			$reminder = $this->reminders->find( $reminder_id );
+			if ( ! $reminder ) {
+				continue;
+			}
+			$args = array( (int) $reminder_id );
+			if ( Reminders::STATE_SCHEDULED === $reminder->reminder_state && ! as_has_scheduled_action( self::HOOK_SEND, $args, self::GROUP ) && $this->maybe_schedule( $reminder_id ) ) {
+				++$restored;
+			}
+			if ( Reminders::STATE_SCHEDULED === $reminder->followup_state && ! as_has_scheduled_action( self::HOOK_FOLLOWUP, $args, self::GROUP ) ) {
+				$at = $reminder->followup_at ? strtotime( $reminder->followup_at . ' UTC' ) : time();
+				$this->schedule_action( $at, self::HOOK_FOLLOWUP, $reminder_id );
+				++$restored;
+			}
+		}
+		return $restored;
 	}
 
 	/**

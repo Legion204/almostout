@@ -11,3 +11,4 @@ phpunit.xml.dist
 .phpunit.result.cache
 README.md
 .gitattributes
+QA-REPORT.md

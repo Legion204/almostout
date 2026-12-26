@@ -42,10 +42,19 @@ final class Install {
 	}
 
 	/**
-	 * Activation hook.
+	 * Option set on activation: the next request puts back the jobs that deactivation removed.
+	 */
+	const RESTORE_JOBS_OPTION = 'almostout_restore_jobs';
+
+	/**
+	 * Activation hook. Deactivation removed every job, so the planned reminders and
+	 * follow-ups are scheduled again on the next request, once Action Scheduler is ready
+	 * (see Scheduler::maybe_restore_jobs()).
 	 */
 	public static function activate() {
 		self::install();
+		update_option( self::RESTORE_JOBS_OPTION, 1, false );
+		delete_transient( 'almostout_sweep_checked' ); // Recreate the hourly sweep straight away.
 	}
 
 	/**
@@ -55,6 +64,7 @@ final class Install {
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {
 			as_unschedule_all_actions( '', array(), 'almostout' );
 		}
+		delete_transient( 'almostout_sweep_checked' );
 	}
 
 	/**

@@ -1,0 +1,84 @@
+Action Scheduler (AlmostOut\Tests\QA\ActionScheduler)
+ [x] Every job uses the almostout group and reminder id args
+ [x] The hourly sweep is scheduled once
+ [x] A job that crashes is marked failed then recovered by the sweep and never resent
+ [x] Busy customer send is retried a minute later
+ [x] Busy customer order processing is retried
+ [x] Jobs for reminders that no longer exist do nothing
+ [x] A job queued before automatic emails were turned off sends nothing
+ [x] Changing who gets reminders queues one reconcile job
+
+Activation (AlmostOut\Tests\QA\Activation)
+ [x] Activation on a clean site creates tables and default settings
+ [x] Activation keeps existing settings
+ [x] Deactivation stops every job and keeps all data
+ [ ] Reactivation restores the planned reminder jobs
+ [x] Without woocommerce only a notice is shown to admins
+ [x] Declares hpos and block checkout compatibility
+
+Coupon (AlmostOut\Tests\QA\Coupon)
+ [x] Generated coupon terms
+ [x] Coupon works for the customer and not for anyone else
+ [x] Coupon can be used only once
+ [x] Expired coupon is rejected by woocommerce and by almostout
+ [x] Coupon still valid on its last day
+ [x] Minimum spend and excluded products are enforced
+ [x] Fixed amount coupon and percent is capped at 100
+ [x] No coupon for a customer without email
+
+Email And History (AlmostOut\Tests\QA\EmailAndHistory)
+ [x] Html email content headers and plain text version
+ [x] Product names with html are escaped in the email
+ [x] Delivery failure is recorded and never retried automatically
+ [x] Reorder link fills the cart and a checkout order closes the cycle
+ [x] History records each step once
+ [x] Links are per channel and the reminder link lasts 30 days after the run out date
+
+Order Lifecycle (AlmostOut\Tests\QA\OrderLifecycle)
+ [x] Status hooks queue one background job per order
+ [x] Processing only tracks nothing until completed
+ [x] On hold pending and draft orders are ignored
+ [x] Guest checkout creates a contact without an account and links it later
+ [x] Guest who ticks the opt out box is tracked but never emailed
+ [x] Products without refill days are left out of a mixed order
+ [x] Same product twice in one order is two items in one reminder
+ [x] A later order of the same product replaces the earlier cycle
+ [x] A later order of a different product keeps the first reminder
+ [x] An unpaid later order does not cancel anything
+ [x] Another customers order never cancels this reminder
+ [x] Ending the order cancels its reminder and jobs with data set "refunded"
+ [x] Ending the order cancels its reminder and jobs with data set "cancelled"
+ [x] Ending the order cancels its reminder and jobs with data set "failed"
+ [x] Full refund through woocommerce cancels the reminder
+ [x] Partial quantity refund shortens the cycle and moves the job
+ [x] Trashing or deleting the order cancels the reminder
+ [ ] An order completed again after a cancellation is tracked again
+ [ ] A restored order is tracked again
+ [x] Refunded or cancelled orders never count as bought again
+
+Refill Config (AlmostOut\Tests\QA\RefillConfig)
+ [x] Admin saves clean whole days and clears blank or zero
+ [x] Users who cannot edit the product cannot change refill days
+ [x] Variation field saves per row and zero turns one variation off
+ [x] Variations in one order get their own run out dates
+ [x] Variation turned off is not tracked
+ [x] Buying any variation of the product counts as bought again
+ [x] Changing refill days later does not move existing reminders
+
+Security (AlmostOut\Tests\QA\Security)
+ [x] Every admin action refuses users without manage woocommerce and forged nonces
+ [x] A nonce for one reminder does not work for another
+ [x] Screens need manage woocommerce and shop managers can save settings
+ [x] Settings are sanitised
+ [x] Due list search is parameterised and wildcards are literal
+ [x] Secret tokens are hashed and guessing does nothing
+ [x] Email subject cannot be used to inject headers
+ [x] Reorder link never adds private or draft products
+
+Whats App (AlmostOut\Tests\QA\WhatsApp)
+ [x] Message uses the template with name products link and store
+ [x] Missing first name reads naturally and custom templates work
+ [x] Customer data cannot inject placeholders or break the url
+ [x] No message without a phone after unsubscribe or when closed
+ [x] Opt in mode needs consent before whatsapp
+

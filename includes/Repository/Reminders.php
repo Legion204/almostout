@@ -199,6 +199,106 @@ final class Reminders {
 	}
 
 	/**
+	 * Whether an item was closed only because its order was cancelled, failed or trashed, so
+	 * it may be tracked again if that order is completed again.
+	 *
+	 * @param object $item Item row.
+	 * @return bool
+	 */
+	public static function is_reopenable( $item ) {
+		return $item && 'cancelled' === $item->status && 'order_cancelled' === $item->close_reason;
+	}
+
+	/**
+	 * Track a cancelled item again (its order was completed again). Only an item closed with
+	 * reason "order_cancelled" is reopened; every other item stays as it is.
+	 *
+	 * @param int   $item_id Item ID.
+	 * @param array $data    reminder_id, contact_id, product_id, variation_id, quantity, order_created_at, due_at.
+	 * @return int Item ID, or 0 if it could not be reopened.
+	 */
+	public function reopen_item( $item_id, array $data ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$result = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET reminder_id = %d, contact_id = %d, product_id = %d, variation_id = %d, quantity = %d, order_created_at = %s, due_at = %s,
+					status = 'open', close_reason = NULL, reorder_order_id = NULL, closed_at = NULL
+				WHERE id = %d AND status = 'cancelled' AND close_reason = 'order_cancelled'",
+				$this->t( 'reminder_items' ),
+				$data['reminder_id'],
+				$data['contact_id'],
+				$data['product_id'],
+				$data['variation_id'],
+				max( 1, (int) $data['quantity'] ),
+				$data['order_created_at'],
+				$data['due_at'],
+				$item_id
+			)
+		);
+		return 1 === $result ? (int) $item_id : 0;
+	}
+
+	/**
+	 * Items closed as "bought again" by this order.
+	 *
+	 * @param int $order_id The repeat order.
+	 * @return object[]
+	 */
+	public function items_reordered_by( $order_id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE reorder_order_id = %d AND status = 'reordered' AND close_reason = 'bought_again'", $this->t( 'reminder_items' ), $order_id ) );
+	}
+
+	/**
+	 * Open an item again that a repeat order had closed as "bought again" (that order was
+	 * cancelled, failed, refunded or trashed, so the customer did not really buy again).
+	 *
+	 * @param int $item_id Item ID.
+	 * @return bool True if it was closed as bought again and is open now.
+	 */
+	public function reopen_reordered_item( $item_id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$result = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET status = 'open', close_reason = NULL, reorder_order_id = NULL, closed_at = NULL
+				WHERE id = %d AND status = 'reordered' AND close_reason = 'bought_again'",
+				$this->t( 'reminder_items' ),
+				$item_id
+			)
+		);
+		return 1 === $result;
+	}
+
+	/**
+	 * Open a closed reminder again because one of its items is open again. Send states that
+	 * closing cancelled go back to "none"; sent, claimed and needs-review states are kept.
+	 *
+	 * @param int $reminder_id Reminder ID.
+	 * @return bool True if it was closed and is open now.
+	 */
+	public function reopen( $reminder_id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$result = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET status = 'open', close_reason = NULL, updated_at = %s,
+					reminder_state = IF(reminder_state = 'cancelled', 'none', reminder_state),
+					followup_state = IF(followup_state = 'cancelled', 'none', followup_state),
+					remind_at = IF(reminder_state = 'none', NULL, remind_at),
+					followup_at = IF(followup_state = 'none', NULL, followup_at)
+				WHERE id = %d AND status = 'closed'",
+				$this->t( 'reminders' ),
+				$this->now(),
+				$reminder_id
+			)
+		);
+		return 1 === $result;
+	}
+
+	/**
 	 * Update reminder columns.
 	 *
 	 * @param int   $id     Reminder ID.
@@ -453,6 +553,18 @@ final class Reminders {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
 		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE status = 'open' AND source = 'live' AND ( reminder_state IN ('none','scheduled') OR followup_state = 'scheduled' ) ORDER BY id", $this->t( 'reminders' ) ) ) );
+	}
+
+	/**
+	 * IDs of open reminders whose sends may need planning or cancelling after a settings
+	 * change: unsent live reminders, planned follow-ups, and sent reminders without one.
+	 *
+	 * @return int[]
+	 */
+	public function reconcile_ids() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE status = 'open' AND ( ( source = 'live' AND reminder_state IN ('none','scheduled') ) OR followup_state = 'scheduled' OR ( reminder_state = 'sent' AND followup_state = 'none' ) ) ORDER BY id", $this->t( 'reminders' ) ) ) );
 	}
 
 	/**

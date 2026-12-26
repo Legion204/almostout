@@ -1,0 +1,28 @@
+ ✘ Unsubscribing cancels the planned followup
+ ✘ Auto send off and on again plans the followup again
+ ✘ Followups off and on again
+ ✘ An order completed again after a cancellation is tracked again
+ ✘ A restored order is tracked again
+ ✘ Completing again twice keeps one item and one job
+ ✘ Cancelling the repeat order reopens the earlier cycle
+ ✘ A failed refunded or trashed repeat order reopens the earlier cycle with data set "failed"
+ ✘ A failed refunded or trashed repeat order reopens the earlier cycle with data set "refunded"
+ ✘ A failed refunded or trashed repeat order reopens the earlier cycle with data set "trash"
+ ✘ Refunding one product of the repeat order reopens only that cycle
+ ✘ A reopened overdue cycle is not emailed late
+ ✘ Repeat order cancelled then completed again closes the cycle again
+ ✘ A reopened sent reminder is not sent again
+ ✘ Unsubscribing cancels the planned followup
+ ✘ Auto send off and on again plans the followup again
+ ✘ Followups off and on again
+ ✘ An order completed again after a cancellation is tracked again
+ ✘ A restored order is tracked again
+ ✘ Completing again twice keeps one item and one job
+ ✘ Cancelling the repeat order reopens the earlier cycle
+ ✘ A failed refunded or trashed repeat order reopens the earlier cycle with data set "failed"
+ ✘ A failed refunded or trashed repeat order reopens the earlier cycle with data set "refunded"
+ ✘ A failed refunded or trashed repeat order reopens the earlier cycle with data set "trash"
+ ✘ Refunding one product of the repeat order reopens only that cycle
+ ✘ A reopened overdue cycle is not emailed late
+ ✘ Repeat order cancelled then completed again closes the cycle again
+ ✘ A reopened sent reminder is not sent again
