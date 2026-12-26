@@ -1,0 +1,120 @@
+Installing...
+Running as single site... To run multisite, use -c tests/phpunit/multisite.xml
+Not running ajax tests. To execute these, use --group ajax.
+Not running ms-files tests. To execute these, use --group ms-files.
+Not running external-http tests. To execute these, use --group external-http.
+Not running html-api-html5lib-tests tests. To execute these, use --group html-api-html5lib-tests.
+Not running ms-required tests. To execute these, use --group ms-required.
+PHPUnit 9.6.39 by Sebastian Bergmann and contributors.
+
+Action Scheduler (AlmostOut\Tests\QA\ActionScheduler)
+ ✔ Every job uses the almostout group and reminder id args
+ ✔ The hourly sweep is scheduled once
+ ✔ A job that crashes is marked failed then recovered by the sweep and never resent
+ ✔ Busy customer send is retried a minute later
+ ✔ Busy customer order processing is retried
+ ✔ Jobs for reminders that no longer exist do nothing
+ ✔ A job queued before automatic emails were turned off sends nothing
+ ✔ Changing who gets reminders queues one reconcile job
+
+Activation (AlmostOut\Tests\QA\Activation)
+ ✔ Activation on a clean site creates tables and default settings
+ ✔ Activation keeps existing settings
+ ✔ Deactivation stops every job and keeps all data
+ ✔ Reactivation restores the planned reminder jobs
+ ✔ Reactivation does not email reminders that became overdue
+ ✔ Restoring jobs twice never duplicates a job
+ ✔ Without woocommerce only a notice is shown to admins
+ ✔ Declares hpos and block checkout compatibility
+
+Coupon (AlmostOut\Tests\QA\Coupon)
+ ✔ Generated coupon terms
+ ✔ Coupon works for the customer and not for anyone else
+ ✔ Coupon can be used only once
+ ✔ Expired coupon is rejected by woocommerce and by almostout
+ ✔ Coupon still valid on its last day
+ ✔ Minimum spend and excluded products are enforced
+ ✔ Fixed amount coupon and percent is capped at 100
+ ✔ No coupon for a customer without email
+
+Email And History (AlmostOut\Tests\QA\EmailAndHistory)
+ ✔ Html email content headers and plain text version
+ ✔ Product names with html are escaped in the email
+ ✔ Delivery failure is recorded and never retried automatically
+ ✔ Reorder link fills the cart and a checkout order closes the cycle
+ ✔ History records each step once
+ ✔ Links are per channel and the reminder link lasts 30 days after the run out date
+
+Followup Lifecycle (AlmostOut\Tests\QA\FollowupLifecycle)
+ ✔ Unsubscribing cancels the planned followup
+ ✔ Consent given again plans the followup again
+ ✔ Auto send off and on again plans the followup again
+ ✔ Followups off and on again
+ ✔ A followup whose time passed is not planned again
+ ✔ A finished followup is not planned again
+
+Hpos (AlmostOut\Tests\QA\Hpos)
+ ✔ The requested order storage is active
+ ✔ Order meta is read and written through woocommerce crud only
+ ✔ Send time repurchase lookup works on this storage
+
+Order Lifecycle (AlmostOut\Tests\QA\OrderLifecycle)
+ ✔ Status hooks queue one background job per order
+ ✔ Processing only tracks nothing until completed
+ ✔ On hold pending and draft orders are ignored
+ ✔ Guest checkout creates a contact without an account and links it later
+ ✔ Guest who ticks the opt out box is tracked but never emailed
+ ✔ Products without refill days are left out of a mixed order
+ ✔ Same product twice in one order is two items in one reminder
+ ✔ A later order of the same product replaces the earlier cycle
+ ✔ A later order of a different product keeps the first reminder
+ ✔ An unpaid later order does not cancel anything
+ ✔ Another customers order never cancels this reminder
+ ✔ Ending the order cancels its reminder and jobs with data set "refunded"
+ ✔ Ending the order cancels its reminder and jobs with data set "cancelled"
+ ✔ Ending the order cancels its reminder and jobs with data set "failed"
+ ✔ Full refund through woocommerce cancels the reminder
+ ✔ Partial quantity refund shortens the cycle and moves the job
+ ✔ Trashing or deleting the order cancels the reminder
+ ✔ An order completed again after a cancellation is tracked again
+ ✔ A restored order is tracked again
+ ✔ Completing again twice keeps one item and one job
+ ✔ A fully refunded order set to completed is not tracked again
+ ✔ Cancelling the repeat order reopens the earlier cycle
+ ✔ A failed refunded or trashed repeat order reopens the earlier cycle with data set "failed"
+ ✔ A failed refunded or trashed repeat order reopens the earlier cycle with data set "refunded"
+ ✔ A failed refunded or trashed repeat order reopens the earlier cycle with data set "trash"
+ ✔ Refunding one product of the repeat order reopens only that cycle
+ ✔ A reopened overdue cycle is not emailed late
+ ✔ Repeat order cancelled then completed again closes the cycle again
+ ✔ A reopened sent reminder is not sent again
+
+Refill Config (AlmostOut\Tests\QA\RefillConfig)
+ ✔ Admin saves clean whole days and clears blank or zero
+ ✔ Users who cannot edit the product cannot change refill days
+ ✔ Variation field saves per row and zero turns one variation off
+ ✔ Variations in one order get their own run out dates
+ ✔ Variation turned off is not tracked
+ ✔ Buying any variation of the product counts as bought again
+ ✔ Changing refill days later does not move existing reminders
+
+Security (AlmostOut\Tests\QA\Security)
+ ✔ Every admin action refuses users without manage woocommerce and forged nonces
+ ✔ A nonce for one reminder does not work for another
+ ✔ Screens need manage woocommerce and shop managers can save settings
+ ✔ Settings are sanitised
+ ✔ Due list search is parameterised and wildcards are literal
+ ✔ Secret tokens are hashed and guessing does nothing
+ ✔ Email subject cannot be used to inject headers
+ ✔ Reorder link never adds private or draft products
+
+Whats App (AlmostOut\Tests\QA\WhatsApp)
+ ✔ Message uses the template with name products link and store
+ ✔ Missing first name reads naturally and custom templates work
+ ✔ Customer data cannot inject placeholders or break the url
+ ✔ No message without a phone after unsubscribe or when closed
+ ✔ Opt in mode needs consent before whatsapp
+
+Time: 00:55.947, Memory: 101.00 MB
+
+OK (88 tests, 681 assertions)

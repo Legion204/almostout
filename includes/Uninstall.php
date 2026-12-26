@@ -24,6 +24,7 @@ final class Uninstall {
 		'almostout_checklist_hidden',
 		'almostout_test_email_sent_at',
 		'almostout_list_unsubscribe_dropped',
+		'almostout_restore_jobs',
 		'woocommerce_almostout_reminder_settings',
 		'woocommerce_almostout_followup_settings',
 	);

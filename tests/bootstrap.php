@@ -33,8 +33,9 @@ tests_add_filter(
 	'init',
 	static function () {
 		// Install WooCommerce tables and enable HPOS (as on the real store).
+		// ALMOSTOUT_TESTS_HPOS=no runs the same tests on the legacy posts order storage.
 		WC_Install::install();
-		update_option( 'woocommerce_custom_orders_table_enabled', 'yes' );
+		update_option( 'woocommerce_custom_orders_table_enabled', 'no' === getenv( 'ALMOSTOUT_TESTS_HPOS' ) ? 'no' : 'yes' );
 		update_option( 'woocommerce_custom_orders_table_data_sync_enabled', 'no' );
 		$sync = wc_get_container()->get( \Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer::class );
 		if ( method_exists( $sync, 'create_database_tables' ) ) {
@@ -49,3 +50,4 @@ tests_add_filter(
 
 require $almostout_tests_dir . '/includes/bootstrap.php';
 require_once __DIR__ . '/TestCase.php';
+require_once __DIR__ . '/qa/QaTestCase.php';

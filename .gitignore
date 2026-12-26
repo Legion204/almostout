@@ -3,3 +3,6 @@
 /tests/wp-tests-config-local.php
 .phpunit.result.cache
 /build/
+/tests/e2e/node_modules/
+/tests/e2e/.artifacts/
+/tests/e2e/.playwright-cli/

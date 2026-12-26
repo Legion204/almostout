@@ -1,0 +1,15 @@
+{
+  "name": "almostout-e2e",
+  "private": true,
+  "description": "AlmostOut browser tests (Playwright) against an isolated sandbox copy of the dev site.",
+  "scripts": {
+    "sandbox:create": "bin/sandbox.sh create",
+    "sandbox:start": "bin/sandbox.sh start",
+    "sandbox:stop": "bin/sandbox.sh stop",
+    "test": "playwright test",
+    "report": "playwright show-report .artifacts/html-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}
