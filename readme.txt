@@ -39,6 +39,7 @@ It is about the customer's supply, never your stock levels.
 * Scan of the last 180 days of orders to find customers who are due now. They are listed, never emailed automatically.
 * Record consent for one customer at a time, with the date and how they agreed.
 * Dashboard with estimated net acquisition savings, based on your own acquisition cost and organic reorder rate.
+* Scheduler health check: a dashboard warning when a planned email has no background job, with a button to schedule it again.
 * Setup checklist and a "Send test email" button.
 
 **Estimated net acquisition savings**

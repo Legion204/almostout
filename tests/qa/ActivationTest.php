@@ -127,10 +127,10 @@ class ActivationTest extends QaTestCase {
 		$product = $this->make_product( array( 'refill_days' => 30 ) );
 		$this->completed( $product );
 		$id = (int) $this->reminder()->id;
-		$this->assertSame( 0, Scheduler::instance()->restore_jobs(), 'nothing missing: nothing added' );
+		$this->assertSame( 0, Scheduler::instance()->recover_jobs()['restored'], 'nothing missing: nothing added' );
 		Install::deactivate();
-		$this->assertSame( 1, Scheduler::instance()->restore_jobs() );
-		$this->assertSame( 0, Scheduler::instance()->restore_jobs() );
+		$this->assertSame( 1, Scheduler::instance()->recover_jobs()['restored'] );
+		$this->assertSame( 0, Scheduler::instance()->recover_jobs()['restored'] );
 		$this->assertCount( 1, $this->actions( Scheduler::HOOK_SEND, $id ) );
 	}
 

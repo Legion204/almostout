@@ -10,6 +10,7 @@ namespace AlmostOut\Admin;
 use AlmostOut\Domain\Savings;
 use AlmostOut\Repository\DueList;
 use AlmostOut\Repository\Stats;
+use AlmostOut\Scheduler;
 use AlmostOut\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -166,6 +167,7 @@ final class Dashboard {
 		echo '<div class="wrap almostout">';
 		Header::render( __( 'AlmostOut', 'almostout' ) );
 		TestEmail::render_notice();
+		DuePage::print_flash();
 		Checklist::render();
 		$this->render_key_figures( $recent );
 		echo '<div class="almostout-columns">';
@@ -280,19 +282,32 @@ final class Dashboard {
 	 * @param string $tone   success|warning.
 	 * @param string $title  Title.
 	 * @param string $detail Escaped detail HTML.
+	 * @param string $action Escaped button HTML, or empty.
 	 */
-	private static function health_line( $tone, $title, $detail ) {
-		echo '<div class="almostout-health is-' . esc_attr( $tone ) . '">' . Ui::icon( Ui::BADGE_ICONS[ $tone ] ) . '<div><strong>' . esc_html( $title ) . '</strong><p class="almostout-muted">' . $detail . '</p></div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() is escaped, $detail is escaped by the caller.
+	private static function health_line( $tone, $title, $detail, $action = '' ) {
+		echo '<div class="almostout-health is-' . esc_attr( $tone ) . '">' . Ui::icon( Ui::BADGE_ICONS[ $tone ] ) . '<div><strong>' . esc_html( $title ) . '</strong><p class="almostout-muted">' . $detail . '</p>' . $action . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() is escaped, $detail and $action are escaped by the caller.
 	}
 
 	/**
 	 * Whether reminders are going out, and what needs attention.
 	 */
 	private function render_health() {
-		$list = new DueList();
+		$list    = new DueList();
+		$missing = $list->query(
+			array(
+				'view'     => 'missing_job',
+				'per_page' => 1,
+			)
+		)['total'];
 		echo '<section class="almostout-box"><h2>' . Ui::icon( 'shield' ) . esc_html__( 'Reminder health', 'almostout' ) . '</h2>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() is escaped.
 
-		if ( ! Checklist::reminder_email_enabled() ) {
+		if ( ! Scheduler::is_ready() ) {
+			self::health_line(
+				'warning',
+				__( 'Background jobs are not available', 'almostout' ),
+				esc_html__( 'Action Scheduler, the part of WooCommerce that sends planned emails, is not running. Planned emails wait until it is.', 'almostout' )
+			);
+		} elseif ( ! Checklist::reminder_email_enabled() ) {
 			self::health_line(
 				'warning',
 				__( 'The reminder email is turned off', 'almostout' ),
@@ -306,7 +321,7 @@ final class Dashboard {
 			);
 		} else {
 			$next = $list->next_reminder_at();
-			if ( $next && strtotime( $next . ' UTC' ) < time() - HOUR_IN_SECONDS ) {
+			if ( ! $missing && $next && strtotime( $next . ' UTC' ) < time() - HOUR_IN_SECONDS ) {
 				self::health_line(
 					'warning',
 					__( 'Planned emails are running late', 'almostout' ),
@@ -318,17 +333,27 @@ final class Dashboard {
 					'success',
 					__( 'Automatic emails are on', 'almostout' ),
 					esc_html(
-						$next
+						$next && strtotime( $next . ' UTC' ) > time() - HOUR_IN_SECONDS
 						? sprintf(
 							/* translators: 1: date, 2: time */
 							__( 'Next reminder: %1$s at %2$s', 'almostout' ),
 							Ui::date( $next ),
 							wp_date( get_option( 'time_format' ), strtotime( $next . ' UTC' ) )
 						)
-						: __( 'No reminders are scheduled right now.', 'almostout' )
+						: ( $next ? __( 'Some planned emails need your attention.', 'almostout' ) : __( 'No reminders are scheduled right now.', 'almostout' ) )
 					)
 				);
 			}
+		}
+
+		if ( $missing ) {
+			self::health_line(
+				'warning',
+				/* translators: %s: number of reminders */
+				sprintf( _n( '%s reminder is scheduled but has no background job', '%s reminders are scheduled but have no background job', $missing, 'almostout' ), number_format_i18n( $missing ) ),
+				esc_html__( 'The planned emails will not be sent until they are scheduled again.', 'almostout' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG . '&view=missing_job' ) ) . '">' . esc_html__( 'See which ones', 'almostout' ) . '</a>',
+				JobRecovery::button()
+			);
 		}
 
 		$review = $list->query(

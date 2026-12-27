@@ -29,6 +29,16 @@ final class Scheduler {
 	const HOOK_RECONCILE     = 'almostout_reconcile';
 
 	/**
+	 * Reminders handled per request when missing jobs are put back automatically.
+	 */
+	const RESTORE_BATCH = 50;
+
+	/**
+	 * Seconds to wait before trying again when Action Scheduler did not take a job.
+	 */
+	const RETRY_DELAY = 5 * MINUTE_IN_SECONDS;
+
+	/**
 	 * Singleton.
 	 *
 	 * @var Scheduler|null
@@ -90,6 +100,15 @@ final class Scheduler {
 
 		add_action( 'update_option_' . Settings::OPTION, array( $this, 'settings_changed' ), 10, 2 );
 		add_action( self::HOOK_RECONCILE, array( $this, 'reconcile_all' ) );
+	}
+
+	/**
+	 * Whether Action Scheduler is loaded and its data store can be used.
+	 *
+	 * @return bool
+	 */
+	public static function is_ready() {
+		return function_exists( 'as_schedule_single_action' ) && class_exists( 'ActionScheduler' ) && \ActionScheduler::is_initialized();
 	}
 
 	/**
@@ -351,8 +370,7 @@ final class Scheduler {
 				'remind_at'      => $at->format( 'Y-m-d H:i:s' ),
 			)
 		);
-		$this->schedule_action( $at->getTimestamp(), self::HOOK_SEND, $reminder_id );
-		return true;
+		return $this->schedule_action( $at->getTimestamp(), self::HOOK_SEND, $reminder_id );
 	}
 
 	/**
@@ -384,8 +402,7 @@ final class Scheduler {
 		if ( ! $this->reminders->transition( $reminder_id, 'followup', Reminders::STATE_NONE, Reminders::STATE_SCHEDULED, array( 'followup_at' => $at->format( 'Y-m-d H:i:s' ) ) ) ) {
 			return false;
 		}
-		$this->schedule_action( $at->getTimestamp(), self::HOOK_FOLLOWUP, $reminder_id );
-		return true;
+		return $this->schedule_action( $at->getTimestamp(), self::HOOK_FOLLOWUP, $reminder_id );
 	}
 
 	/**
@@ -468,17 +485,36 @@ final class Scheduler {
 	}
 
 	/**
-	 * Schedule an Action Scheduler action once.
+	 * Schedule an Action Scheduler action once. Only a pending job counts as scheduled: a job
+	 * that is running now may be the one asking for its own retry. If the job cannot be
+	 * created, it is put back as soon as Action Scheduler works (see maybe_restore_jobs()).
 	 *
 	 * @param int    $timestamp   When.
 	 * @param string $hook        Hook.
 	 * @param int    $reminder_id Reminder ID.
+	 * @return bool Whether a job is pending now.
 	 */
 	public function schedule_action( $timestamp, $hook, $reminder_id ) {
 		$args = array( (int) $reminder_id );
-		if ( function_exists( 'as_schedule_single_action' ) && ! as_has_scheduled_action( $hook, $args, self::GROUP ) ) {
-			as_schedule_single_action( max( time(), (int) $timestamp ), $hook, $args, self::GROUP );
+		if ( ! self::is_ready() ) {
+			update_option( Install::RESTORE_JOBS_OPTION, 1, false );
+			return false;
 		}
+		$pending = as_get_scheduled_actions(
+			array(
+				'hook'     => $hook,
+				'args'     => $args,
+				'group'    => self::GROUP,
+				'status'   => \ActionScheduler_Store::STATUS_PENDING,
+				'per_page' => 1,
+			),
+			'ids'
+		);
+		if ( $pending || as_schedule_single_action( max( time(), (int) $timestamp ), $hook, $args, self::GROUP ) ) {
+			return true;
+		}
+		update_option( Install::RESTORE_JOBS_OPTION, time() + self::RETRY_DELAY, false );
+		return false;
 	}
 
 	/**
@@ -488,7 +524,7 @@ final class Scheduler {
 	 * @param string $hook        Hook.
 	 */
 	public function unschedule( $reminder_id, $hook ) {
-		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+		if ( self::is_ready() ) {
 			as_unschedule_all_actions( $hook, array( (int) $reminder_id ), self::GROUP );
 		}
 	}
@@ -635,56 +671,106 @@ final class Scheduler {
 	}
 
 	/**
-	 * After the plugin was activated again: put back the jobs that deactivation removed.
+	 * Put back missing jobs after the plugin was activated again, or after Action Scheduler
+	 * could not take a job. Works in batches, one per request, and is only finished when no
+	 * job is missing: an interrupted or failed attempt is repeated.
 	 */
 	public function maybe_restore_jobs() {
-		if ( ! get_option( Install::RESTORE_JOBS_OPTION ) ) {
+		$retry_at = (int) get_option( Install::RESTORE_JOBS_OPTION );
+		if ( ! $retry_at || $retry_at > time() || ! self::is_ready() ) {
 			return;
 		}
-		delete_option( Install::RESTORE_JOBS_OPTION );
-		$this->restore_jobs();
+		$result = $this->recover_jobs( self::RESTORE_BATCH );
+		if ( ! $this->reminders->missing_job_ids( 1 ) ) {
+			delete_option( Install::RESTORE_JOBS_OPTION );
+			return;
+		}
+		// Carry on with the next request, or wait a little when nothing worked.
+		$progress = ! $result['failed'] && ( $result['restored'] || $result['waiting'] );
+		update_option( Install::RESTORE_JOBS_OPTION, $progress ? 1 : time() + self::RETRY_DELAY, false );
 	}
 
 	/**
-	 * Schedule a job again for every planned send that has none. A reminder is planned again
-	 * from its due date (so one whose due date passed meanwhile is not emailed late, as
-	 * everywhere else); a follow-up keeps its planned time.
+	 * Schedule a job again for every planned email that has none. A reminder is planned again
+	 * from its due date and a follow-up keeps its planned time. Neither is sent late: a
+	 * reminder past its due date, or a follow-up more than a day late, waits on the Due page.
 	 *
-	 * @return int Jobs scheduled.
+	 * Each reminder is checked again while holding its customer's lock, so running this twice
+	 * at the same time never creates a second job.
+	 *
+	 * @param int $limit Most reminders to handle, or 0 for all.
+	 * @return array{restored:int,waiting:int,failed:int} Emails scheduled again, no longer planned, and not scheduled.
 	 */
-	public function restore_jobs() {
-		if ( ! function_exists( 'as_has_scheduled_action' ) ) {
-			return 0;
+	public function recover_jobs( $limit = 0 ) {
+		$result = array(
+			'restored' => 0,
+			'waiting'  => 0,
+			'failed'   => 0,
+		);
+		if ( ! self::is_ready() ) {
+			return $result;
 		}
-		$restored = 0;
-		foreach ( $this->reminders->unsent_live_ids() as $reminder_id ) {
+		foreach ( $this->reminders->missing_job_ids( $limit ) as $reminder_id ) {
 			$reminder = $this->reminders->find( $reminder_id );
 			if ( ! $reminder ) {
 				continue;
 			}
-			$args = array( (int) $reminder_id );
-			if ( Reminders::STATE_SCHEDULED === $reminder->reminder_state && ! as_has_scheduled_action( self::HOOK_SEND, $args, self::GROUP ) && $this->maybe_schedule( $reminder_id ) ) {
-				++$restored;
+			$contact_id = (int) $reminder->contact_id;
+			if ( ! Lock::acquire( $contact_id, 1 ) ) {
+				++$result['failed'];
+				continue;
 			}
-			if ( Reminders::STATE_SCHEDULED === $reminder->followup_state && ! as_has_scheduled_action( self::HOOK_FOLLOWUP, $args, self::GROUP ) ) {
-				$at = $reminder->followup_at ? strtotime( $reminder->followup_at . ' UTC' ) : time();
-				$this->schedule_action( $at, self::HOOK_FOLLOWUP, $reminder_id );
-				++$restored;
+			try {
+				foreach ( array( self::HOOK_SEND, self::HOOK_FOLLOWUP ) as $hook ) {
+					$outcome = $this->recover_job( $reminder_id, $hook );
+					if ( $outcome ) {
+						++$result[ $outcome ];
+					}
+				}
+			} finally {
+				Lock::release( $contact_id );
 			}
 		}
-		return $restored;
+		return $result;
+	}
+
+	/**
+	 * Schedule one missing job again. Caller must hold the contact lock.
+	 *
+	 * @param int    $reminder_id Reminder ID.
+	 * @param string $hook        HOOK_SEND or HOOK_FOLLOWUP.
+	 * @return string restored|waiting|failed, or '' when no job is missing.
+	 */
+	private function recover_job( $reminder_id, $hook ) {
+		$reminder = $this->reminders->find( $reminder_id );
+		$kind     = self::HOOK_FOLLOWUP === $hook ? 'followup' : 'reminder';
+		if ( ! $reminder || 'open' !== $reminder->status || Reminders::STATE_SCHEDULED !== $reminder->{$kind . '_state'} || as_has_scheduled_action( $hook, array( (int) $reminder_id ), self::GROUP ) ) {
+			return '';
+		}
+		if ( 'reminder' === $kind ) {
+			if ( $this->maybe_schedule( $reminder_id ) ) {
+				return 'restored';
+			}
+			return Reminders::STATE_SCHEDULED === $this->reminders->find( $reminder_id )->reminder_state ? 'failed' : 'waiting';
+		}
+		$at      = $reminder->followup_at ? strtotime( $reminder->followup_at . ' UTC' ) : time();
+		$allowed = Settings::get( 'followup_enabled' ) && Settings::get( 'auto_send' ) && ContactStatus::can_email( $this->contacts->find( (int) $reminder->contact_id ) );
+		if ( ! $allowed || $at < time() - DAY_IN_SECONDS ) {
+			$this->reminders->transition( $reminder_id, 'followup', Reminders::STATE_SCHEDULED, Reminders::STATE_NONE, array( 'followup_at' => null ) );
+			return 'waiting';
+		}
+		return $this->schedule_action( $at, self::HOOK_FOLLOWUP, $reminder_id ) ? 'restored' : 'failed';
 	}
 
 	/**
 	 * Hourly sweep that marks interrupted sends as needing review.
 	 */
 	public function ensure_sweep() {
-		if ( ! function_exists( 'as_has_scheduled_action' ) || get_transient( 'almostout_sweep_checked' ) ) {
+		if ( ! self::is_ready() || get_transient( 'almostout_sweep_checked' ) ) {
 			return;
 		}
-		set_transient( 'almostout_sweep_checked', 1, HOUR_IN_SECONDS );
-		if ( ! as_has_scheduled_action( self::HOOK_SWEEP, array(), self::GROUP ) ) {
-			as_schedule_recurring_action( time() + HOUR_IN_SECONDS, HOUR_IN_SECONDS, self::HOOK_SWEEP, array(), self::GROUP );
-		}
+		$scheduled = as_has_scheduled_action( self::HOOK_SWEEP, array(), self::GROUP )
+			|| as_schedule_recurring_action( time() + HOUR_IN_SECONDS, HOUR_IN_SECONDS, self::HOOK_SWEEP, array(), self::GROUP );
+		set_transient( 'almostout_sweep_checked', 1, $scheduled ? HOUR_IN_SECONDS : self::RETRY_DELAY );
 	}
 }

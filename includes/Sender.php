@@ -142,8 +142,10 @@ final class Sender {
 				return 'out_of_stock';
 			}
 			if ( (int) $reminder->reminder_attempts < self::MAX_STOCK_ATTEMPTS ) {
+				$retry_at = time() + DAY_IN_SECONDS;
 				$this->finish( $reminder_id, Reminders::STATE_SCHEDULED );
-				Scheduler::instance()->schedule_action( time() + DAY_IN_SECONDS, Scheduler::HOOK_SEND, $reminder_id );
+				$this->reminders->update( $reminder_id, array( 'remind_at' => gmdate( 'Y-m-d H:i:s', $retry_at ) ) );
+				Scheduler::instance()->schedule_action( $retry_at, Scheduler::HOOK_SEND, $reminder_id );
 				return 'retry';
 			}
 			$this->finish( $reminder_id, Reminders::STATE_SKIPPED );

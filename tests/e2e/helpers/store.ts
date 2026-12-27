@@ -1,7 +1,7 @@
 /**
  * Real-UI steps in WordPress admin and the WooCommerce storefront.
  */
-import { expect, Page } from '@playwright/test';
+import { expect, Page, Request } from '@playwright/test';
 import { php } from './sandbox';
 
 /** Admin: set "Refill days per unit" on the product edit screen and save. */
@@ -63,6 +63,27 @@ export async function addToCartFromProductPage( page: Page, productId: number ) 
  * Returns the new order ID.
  */
 export async function placeOrder( page: Page, c: { email?: string; first: string; last: string; phone?: string } ) {
+	// The checkout saves the address in the background while it is typed. A click on "Place Order"
+	// that lands as such a save returns is lost, so the click below waits until they are done.
+	let saving = 0;
+	let lastSave = Date.now();
+	const isSave = ( r: Request ) => /store(\/|%2F)v1(\/|%2F)batch/.test( r.url() );
+	const started = ( r: Request ) => {
+		if ( isSave( r ) ) {
+			saving++;
+			lastSave = Date.now();
+		}
+	};
+	const ended = ( r: Request ) => {
+		if ( isSave( r ) ) {
+			saving--;
+			lastSave = Date.now();
+		}
+	};
+	page.on( 'request', started );
+	page.on( 'requestfinished', ended );
+	page.on( 'requestfailed', ended );
+
 	await page.goto( '/checkout/' );
 	await expect( page.getByRole( 'button', { name: 'Place Order' } ) ).toBeVisible();
 	const email = page.locator( '#email' );
@@ -90,6 +111,11 @@ export async function placeOrder( page: Page, c: { email?: string; first: string
 	if ( ( await cod.count() ) && ! ( await cod.isChecked() ) ) {
 		await cod.check();
 	}
+	lastSave = Date.now();
+	await expect.poll( () => saving === 0 && Date.now() - lastSave > 1500, { message: 'address saves are done', timeout: 30_000 } ).toBe( true );
+	page.off( 'request', started );
+	page.off( 'requestfinished', ended );
+	page.off( 'requestfailed', ended );
 	await page.getByRole( 'button', { name: 'Place Order' } ).click();
 	await page.waitForURL( /order-received\/(\d+)/, { timeout: 60_000 } );
 	const id = Number( ( page.url().match( /order-received\/(\d+)/ ) as RegExpMatchArray )[ 1 ] );
