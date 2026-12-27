@@ -43,7 +43,8 @@ final class Install {
 	}
 
 	/**
-	 * Option set on activation: the next request puts back the jobs that deactivation removed.
+	 * Option set when jobs may be missing (after activation, or when Action Scheduler did not
+	 * take one): the time from which Scheduler::maybe_restore_jobs() puts them back.
 	 */
 	const RESTORE_JOBS_OPTION = 'almostout_restore_jobs';
 

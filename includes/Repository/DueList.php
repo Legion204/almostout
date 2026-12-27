@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class DueList {
 
-	const VIEWS = array( 'all', 'ready', 'followup', 'not_emailed', 'needs_review' );
+	const VIEWS = array( 'all', 'ready', 'followup', 'not_emailed', 'needs_review', 'missing_job' );
 
 	/**
 	 * SQL for ContactStatus::can_email(): fixed fragments only, no values.
@@ -62,6 +62,11 @@ final class DueList {
 				break;
 			case 'needs_review':
 				$sql .= " AND ( r.reminder_state = 'needs_review' OR r.followup_state = 'needs_review' )";
+				break;
+			case 'missing_job': // Planned, but nothing will send it. A change in the last minute may still be getting its job.
+				list( $missing, $values ) = Reminders::missing_job_sql();
+				$sql                     .= " AND $missing AND r.updated_at < %s";
+				$values[]                 = gmdate( 'Y-m-d H:i:s', time() - MINUTE_IN_SECONDS );
 				break;
 		}
 

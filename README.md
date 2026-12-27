@@ -47,6 +47,7 @@ Before every send, AlmostOut checks again that the order is still valid, the cus
 - **Past-order scan.** Finds customers from the last 180 days who are due now. They are listed on the Due page and never emailed automatically.
 - **Manual consent.** Record that one customer agreed, with the date and how they agreed.
 - **Dashboard.** Key figures, recent activity, quick actions, reminder health, and the estimated net acquisition savings with its breakdown (see [Settings](#settings) for the formula).
+- **Scheduler health check.** The dashboard warns when a reminder is scheduled but has no Action Scheduler job, links to the affected customers, and puts the jobs back with one click. Jobs lost by deactivating the plugin come back automatically.
 - **Setup checklist** and a **Send test email** button.
 - **Privacy tools.** A personal data exporter and eraser, plus suggested privacy policy text.
 

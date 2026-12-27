@@ -24,7 +24,7 @@ test( 'admin screens and actions need manage_woocommerce and a valid nonce', asy
 	}
 
 	// Forged POSTs to every AlmostOut admin-post action.
-	const actions = [ 'almostout_send_email', 'almostout_whatsapp', 'almostout_review', 'almostout_manual_consent', 'almostout_customer_coupon', 'almostout_send_test_email', 'almostout_checklist_toggle', 'almostout_start_scan' ];
+	const actions = [ 'almostout_send_email', 'almostout_whatsapp', 'almostout_review', 'almostout_manual_consent', 'almostout_customer_coupon', 'almostout_send_test_email', 'almostout_checklist_toggle', 'almostout_start_scan', 'almostout_recover_jobs' ];
 	for ( const action of actions ) {
 		const asEditor = await page.request.post( '/wp-admin/admin-post.php', { form: { action, reminder: String( reminderId ), contact: '1', _wpnonce: 'forged' }, maxRedirects: 0 } );
 		expect( asEditor.status(), `${ action } as editor` ).toBe( 403 );

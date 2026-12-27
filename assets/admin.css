@@ -146,6 +146,7 @@
 .almostout .almostout-health { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; }
 .almostout .almostout-health + .almostout-health { margin-top: 16px; }
 .almostout .almostout-health p { margin: 4px 0 0; }
+.almostout .almostout-health .button { margin-top: 8px; }
 .almostout .almostout-health.is-success > .dashicons { color: var(--almostout-accent); }
 .almostout .almostout-health.is-warning > .dashicons { color: var(--almostout-warning); }
 .almostout .almostout-estimate-title { margin: 0; color: var(--almostout-text); font-size: 14px; line-height: 20px; font-weight: 600; }

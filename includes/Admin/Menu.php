@@ -49,6 +49,7 @@ final class Menu {
 		$this->due->register();
 		( new Checklist() )->register();
 		( new TestEmail() )->register();
+		( new JobRecovery() )->register();
 	}
 
 	/**

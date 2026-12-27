@@ -188,11 +188,14 @@ class DueTable extends \WP_List_Table {
 			'followup'     => __( 'Follow-up due', 'almostout' ),
 			'not_emailed'  => __( 'Not emailed', 'almostout' ),
 			'needs_review' => __( 'Needs review', 'almostout' ),
+			'missing_job'  => __( 'Missing job', 'almostout' ),
 		);
 		$current = $this->view();
 		$search  = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter.
-		if ( ! $this->counts['needs_review'] && 'needs_review' !== $current ) {
-			unset( $labels['needs_review'] ); // Rare: only shown when there is something to review.
+		foreach ( array( 'needs_review', 'missing_job' ) as $rare ) {
+			if ( ! $this->counts[ $rare ] && $rare !== $current ) {
+				unset( $labels[ $rare ] ); // Only shown when there is something to do.
+			}
 		}
 		?>
 		<div class="almostout-box almostout-toolbar">

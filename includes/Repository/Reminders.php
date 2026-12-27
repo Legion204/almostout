@@ -8,6 +8,7 @@
 namespace AlmostOut\Repository;
 
 use AlmostOut\Install;
+use AlmostOut\Scheduler;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -545,14 +546,38 @@ final class Reminders {
 	}
 
 	/**
-	 * IDs of open live reminders with a send still to come (reminder or follow-up).
+	 * SQL for "a planned email has no pending or running background job", for reminders as r.
 	 *
+	 * @return array{0:string,1:array} Condition and its values.
+	 */
+	public static function missing_job_sql() {
+		global $wpdb;
+		$sql    = array();
+		$values = array();
+		foreach (
+			array(
+				'reminder_state' => Scheduler::HOOK_SEND,
+				'followup_state' => Scheduler::HOOK_FOLLOWUP,
+			) as $column => $hook
+		) {
+			$sql[]  = "( %i = 'scheduled' AND NOT EXISTS ( SELECT 1 FROM %i a WHERE a.hook = %s AND a.status IN ('pending','in-progress') AND a.args = CONCAT('[', r.id, ']') ) )";
+			$values = array_merge( $values, array( $column, $wpdb->prefix . 'actionscheduler_actions', $hook ) );
+		}
+		return array( "r.status = 'open' AND ( " . implode( ' OR ', $sql ) . ' )', $values );
+	}
+
+	/**
+	 * IDs of open reminders with a planned email (reminder or follow-up) that has no job.
+	 *
+	 * @param int $limit Most IDs, or 0 for all.
 	 * @return int[]
 	 */
-	public function unsent_live_ids() {
+	public function missing_job_ids( $limit = 0 ) {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
-		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE status = 'open' AND source = 'live' AND ( reminder_state IN ('none','scheduled') OR followup_state = 'scheduled' ) ORDER BY id", $this->t( 'reminders' ) ) ) );
+		list( $where, $values ) = self::missing_job_sql();
+		$values                 = array_merge( array( $this->t( 'reminders' ) ), $values, array( $limit > 0 ? (int) $limit : PHP_INT_MAX ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built from fixed fragments whose values are all placeholders.
+		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT r.id FROM %i r WHERE $where ORDER BY r.id LIMIT %d", $values ) ) );
 	}
 
 	/**
