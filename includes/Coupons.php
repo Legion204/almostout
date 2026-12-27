@@ -185,6 +185,26 @@ final class Coupons {
 	}
 
 	/**
+	 * Whether AlmostOut made the coupon with this code, for a reminder or by hand. A deleted
+	 * coupon is recognised by its code, so orders that used it keep their discount.
+	 *
+	 * @param string $code Coupon code.
+	 * @return bool
+	 */
+	public static function is_ours( $code ) {
+		$coupon = new \WC_Coupon( (string) $code );
+		if ( ! $coupon->get_id() ) {
+			return 1 === preg_match( '/^almostout-[a-hj-np-z2-9]{8}$/i', (string) $code );
+		}
+		foreach ( array( self::META_REMINDER, self::META_CONTACT, self::META_MANUAL ) as $key ) {
+			if ( $coupon->get_meta( $key, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Whether the coupon can still be used (exists, not expired, not used up).
 	 *
 	 * @param \WC_Coupon $coupon Coupon.

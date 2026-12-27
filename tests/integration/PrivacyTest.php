@@ -127,6 +127,10 @@ class PrivacyTest extends TestCase {
 		$this->assertFalse( $this->next_send( $rahim['reminder']->id ) );
 		$this->assertNull( get_post( $rahim['coupon'] ) );
 
+		// The anonymous counts stay, so past messaging costs do not shrink.
+		$this->assertSame( 2, Events::count( Events::CLICK ) );
+		$this->assertSame( 0, Events::count( Events::CLICK, (int) $rahim['reminder']->id ) );
+
 		// The anonymous amounts stay for the dashboard.
 		$result_row = ( new OrderResults() )->get( $rahim['result'] );
 		$this->assertNull( $result_row->contact_id );

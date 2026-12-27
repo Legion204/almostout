@@ -104,11 +104,11 @@ final class Checklist {
 			),
 			array(
 				'key'      => 'ad_cost',
-				'done'     => Settings::has_ad_cost(),
+				'done'     => Settings::savings_ready(),
 				'optional' => true,
-				'label'    => __( 'Enter your ad cost per order', 'almostout' ),
+				'label'    => __( 'Set your acquisition cost and organic reorder rate', 'almostout' ),
 				'help'     => __( 'Needed for the savings estimate.', 'almostout' ),
-				'url'      => $settings,
+				'url'      => $settings . '#almostout-savings',
 				'link'     => __( 'Open settings', 'almostout' ),
 			),
 			array(

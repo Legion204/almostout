@@ -117,45 +117,103 @@ class DashboardTest extends TestCase {
 		$this->assertSame( '2026-11-19 18:00:00', Dashboard::bounds( 'bogus', $now )[0] );
 	}
 
-	public function test_dashboard_estimate_and_rendering() {
-		$this->seed();
-		Settings::update(
-			array(
-				'ad_cost'           => '',
-				'return_anyway_pct' => 50,
-				'cost_per_email'    => 2,
-				'cost_per_whatsapp' => 1,
-			)
-		);
+	/**
+	 * Render the dashboard as an administrator.
+	 *
+	 * @param string $period Period key.
+	 * @return string
+	 */
+	private function html( $period = '30' ) {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-		$data = Dashboard::data( '30' );
-		$this->assertFalse( $data['savings']['has_estimate'] );
+		$_GET['period'] = $period;
 		ob_start();
 		( new Dashboard() )->render();
-		$html = ob_get_clean();
-		$this->assertStringContainsString( 'never guesses this number', $html );
-		$this->assertStringContainsString( 'Finish setting up AlmostOut', $html );
+		unset( $_GET['period'] );
+		return ob_get_clean();
+	}
 
-		// 2 orders × 50% × 300 = 300; − 100 discounts − (5 emails × 2 + 1 WhatsApp × 1) = 189.
-		Settings::update( array( 'ad_cost' => 300 ) );
-		$data = Dashboard::data( '30' );
-		$this->assertSame( 189.0, $data['savings']['savings'] );
-		ob_start();
-		( new Dashboard() )->render();
-		$html = ob_get_clean();
-		$this->assertStringContainsString( 'Estimated', $html );
-		$this->assertStringContainsString( '189', $html );
+	public function test_dashboard_estimate_and_breakdown() {
+		$this->seed();
+		Settings::update( array( 'ad_cost' => 300, 'return_anyway_pct' => 25, 'cost_per_email' => 2, 'cost_per_whatsapp' => 1 ) );
+
+		// 2 orders × 75% × 300 = 450; − 100 discounts − (5 emails × 2 + 1 WhatsApp × 1) = 339.
+		$this->assertSame( 339.0, Dashboard::data( '30' )['savings']['savings'] );
+		$html = $this->html();
+		foreach ( array( 'Estimated net acquisition savings', 'not guaranteed savings', 'Reminder-attributed orders', 'Estimated organic reorders (25%)', '>0.50<', 'Estimated incremental orders', '>1.50<', 'Average customer acquisition cost', 'Estimated acquisition cost avoided', '450.00', 'Redeemed coupon discounts', '100.00', 'Messaging costs', '11.00', '339.00', 'How is this calculated?', '× 5 in this period' ) as $text ) {
+			$this->assertStringContainsString( $text, $html );
+		}
 		$this->assertStringNotContainsString( 'This is negative', $html );
+		$this->assertStringNotContainsStringIgnoringCase( 'ad savings', $html );
 
-		// A low ad cost makes it negative, and it is shown as negative.
+		// A low cost makes it negative, and it is shown as negative.
 		Settings::update( array( 'ad_cost' => 10 ) );
-		$this->assertSame( -101.0, Dashboard::data( '30' )['savings']['savings'] );
-		ob_start();
-		( new Dashboard() )->render();
-		$html = ob_get_clean();
+		$this->assertSame( -96.0, Dashboard::data( '30' )['savings']['savings'] );
+		$html = $this->html();
 		$this->assertStringContainsString( 'This is negative', $html );
-		$this->assertStringContainsString( 'is-negative', $html );
+		$this->assertStringContainsString( 'almostout-estimate-value is-negative', $html );
+	}
+
+	public function test_every_part_uses_the_same_period() {
+		$this->seed();
+		Settings::update( array( 'ad_cost' => 100, 'return_anyway_pct' => 0, 'cost_per_email' => 1, 'cost_per_whatsapp' => 1 ) );
+		( new OrderResults() )->upsert( 9008, array( 'order_status' => 'completed', 'currency' => 'BDT', 'revenue' => 90, 'discount' => 7, 'order_created_at' => $this->ago( 60 ) ) );
+
+		$this->assertSame( 200.0 - 100 - 6, Dashboard::data( '30' )['savings']['savings'] );
+		// 60 days ago: two more orders, one more email and a discount of 7.
+		$this->assertSame( 400.0 - 107 - 7, Dashboard::data( '90' )['savings']['savings'] );
+		$this->assertSame( Dashboard::data( '90' )['savings'], Dashboard::data( 'all' )['savings'] );
+		$this->assertStringContainsString( 'savings <span class="almostout-muted">Last 90 days</span>', $this->html( '90' ) );
+	}
+
+	public function test_missing_figures_show_a_setup_message_and_no_amount() {
+		$this->seed();
+		Settings::update( array( 'ad_cost' => null, 'return_anyway_pct' => null, 'cost_per_email' => null, 'cost_per_whatsapp' => null ) );
+		$html = $this->html();
+		$this->assertStringContainsString( 'set your average customer acquisition cost', $html );
+		$this->assertStringContainsString( 'Not set', $html );
+		$this->assertStringContainsString( 'Unavailable', $html );
+		$this->assertStringNotContainsString( 'almostout-estimate-value', $html );
+		$this->assertStringNotContainsString( 'almostout-estimate-tag', $html );
+		$this->assertStringContainsString( 'Finish setting up AlmostOut', $html );
+	}
+
+	public function test_unknown_messaging_costs_are_said_to_be_unavailable() {
+		$this->seed();
+		Settings::update( array( 'ad_cost' => 300, 'return_anyway_pct' => 0, 'cost_per_email' => 1, 'cost_per_whatsapp' => null ) );
+		$html = $this->html();
+		$this->assertStringContainsString( 'Messaging costs are unavailable', $html );
+		$this->assertStringContainsString( 'Estimated savings before messaging costs', $html );
+		$this->assertStringContainsString( '500.00', $html );
+		$this->assertStringContainsString( 'Set your messaging costs', $html, 'no net amount in the key figures' );
+	}
+
+	public function test_no_attributed_orders_is_an_empty_state() {
+		Events::log( Events::EMAIL_SENT );
+		Settings::update( array( 'ad_cost' => 300, 'return_anyway_pct' => 50, 'cost_per_email' => 2 ) );
+		$html = $this->html();
+		$this->assertStringContainsString( 'nothing to estimate yet', $html );
+		$this->assertStringNotContainsString( 'almostout-estimate-value', $html );
+		$this->assertStringNotContainsString( 'Estimated acquisition cost avoided', $html );
+	}
+
+	public function test_store_currency_decides_what_is_added_up_and_shown() {
+		$this->seed();
+		Settings::update( array( 'ad_cost' => 40, 'return_anyway_pct' => 0, 'cost_per_email' => 0, 'cost_per_whatsapp' => 0 ) );
+		$this->assertStringContainsString( '1 order in another currency', $this->html() );
+
+		update_option( 'woocommerce_currency', 'USD' );
+		$data = Dashboard::data( '30' );
+		$this->assertSame( 1, $data['stats']['orders'] );
+		$this->assertSame( 2, $data['stats']['other_currency_orders'] );
+		$this->assertSame( 0.0, $data['savings']['discounts'], 'a BDT discount is not subtracted from USD' );
+		$this->assertStringContainsString( '&#36;</span>40.00', $this->html() );
+	}
+
+	public function test_an_order_made_free_by_a_coupon_counts_with_its_discount() {
+		( new OrderResults() )->upsert( 9010, array( 'attribution' => 'coupon', 'order_status' => 'completed', 'currency' => 'BDT', 'revenue' => 0, 'discount' => 80, 'order_created_at' => $this->ago( 1 ) ) );
+		$stats = Dashboard::data( '30' )['stats'];
+		$this->assertSame( 1, $stats['orders'] );
+		$this->assertSame( 80.0, $stats['discounts'] );
 	}
 
 	public function test_due_list_figures_for_the_dashboard() {

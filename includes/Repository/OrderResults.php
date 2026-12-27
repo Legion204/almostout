@@ -74,6 +74,25 @@ final class OrderResults {
 	}
 
 	/**
+	 * Change only the status of an order's record, if it has one.
+	 *
+	 * @param int    $order_id Order ID.
+	 * @param string $status   Order status.
+	 */
+	public function set_status( $order_id, $status ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table.
+		$wpdb->update(
+			$this->table(),
+			array(
+				'order_status' => $status,
+				'updated_at'   => current_time( 'mysql', true ),
+			),
+			array( 'order_id' => (int) $order_id )
+		);
+	}
+
+	/**
 	 * Get the record for an order.
 	 *
 	 * @param int $order_id Order ID.

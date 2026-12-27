@@ -20,7 +20,9 @@ final class Stats {
 	 * Totals for a period.
 	 *
 	 * An order counts when it was placed via a reminder link or an AlmostOut coupon, is paid
-	 * (processing or completed) and is not fully refunded. Revenue is net of refunds.
+	 * (processing or completed) and is not fully refunded. An order made free by a coupon counts.
+	 * Revenue is net of refunds. There is one record per order, so clicks and emails never add up
+	 * to more than one order, and discounts are those used on the counted orders only.
 	 * Only orders in the store currency are added up; others are counted separately.
 	 *
 	 * @param string|null $from     UTC start (inclusive), or null for all time.
@@ -38,7 +40,7 @@ final class Stats {
 			$wpdb->prepare(
 				"SELECT COUNT(*) AS orders, COALESCE(SUM(revenue - refunded), 0) AS revenue, COALESCE(SUM(discount), 0) AS discounts
 				FROM %i
-				WHERE attribution IS NOT NULL AND order_status IN ('processing','completed') AND refunded < revenue
+				WHERE attribution IS NOT NULL AND order_status IN ('processing','completed') AND ( refunded = 0 OR refunded < revenue )
 					AND currency = %s AND order_created_at >= %s AND order_created_at < %s",
 				$results,
 				$currency,
@@ -49,7 +51,7 @@ final class Stats {
 		$other  = (int) $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT COUNT(*) FROM %i
-				WHERE attribution IS NOT NULL AND order_status IN ('processing','completed') AND refunded < revenue
+				WHERE attribution IS NOT NULL AND order_status IN ('processing','completed') AND ( refunded = 0 OR refunded < revenue )
 					AND currency <> %s AND order_created_at >= %s AND order_created_at < %s",
 				$results,
 				$currency,

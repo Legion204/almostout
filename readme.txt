@@ -38,14 +38,14 @@ It is about the customer's supply, never your stock levels.
 * "Message on WhatsApp" button: opens WhatsApp with a prefilled message for one customer at a time. You send it yourself. Hidden for customers who unsubscribed.
 * Scan of the last 180 days of orders to find customers who are due now. They are listed, never emailed automatically.
 * Record consent for one customer at a time, with the date and how they agreed.
-* Dashboard with estimated ad savings, based on your own ad cost per order.
+* Dashboard with estimated net acquisition savings, based on your own acquisition cost and organic reorder rate.
 * Setup checklist and a "Send test email" button.
 
-**Estimated ad savings**
+**Estimated net acquisition savings**
 
-(orders via reminders × (1 − share who would have reordered anyway) × your ad cost per order) − AlmostOut discounts − message costs.
+(reminder-attributed orders × (1 − organic reorder rate) × average customer acquisition cost) − redeemed coupon discounts − messaging costs.
 
-It is always labelled as an estimate. You enter your own ad cost; AlmostOut never assumes one. If the result is negative, it is shown as negative.
+It is an estimate, not guaranteed savings. You enter your own acquisition cost, organic reorder rate and cost per message; AlmostOut never assumes them, and shows what is missing instead of a figure. If the result is negative, it is shown as negative.
 
 **What AlmostOut does not do**
 

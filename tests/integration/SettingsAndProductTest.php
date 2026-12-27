@@ -106,15 +106,20 @@ class SettingsAndProductTest extends TestCase {
 		$this->assertMatchesRegularExpression( '/name="recipient" form="almostout-test-form" value="owner@example.com"/', $html );
 	}
 
-	public function test_ad_cost_has_no_invented_default() {
+	public function test_savings_figures_have_no_invented_default() {
 		delete_option( Settings::OPTION );
-		$this->assertNull( Settings::get( 'ad_cost' ) );
-		$this->assertFalse( Settings::has_ad_cost() );
-		$this->assertSame( 50, Settings::get( 'return_anyway_pct' ) );
+		foreach ( array_keys( Settings::SAVINGS_MAX ) as $key ) {
+			$this->assertNull( Settings::get( $key ), $key );
+		}
+		$this->assertFalse( Settings::savings_ready() );
+		Settings::update( array( 'ad_cost' => 0 ) );
+		$this->assertFalse( Settings::savings_ready() );
+		Settings::update( array( 'return_anyway_pct' => 0 ) );
+		$this->assertTrue( Settings::savings_ready() );
 		$this->assertFalse( Settings::get( 'followup_enabled' ) );
 	}
 
-	public function test_sanitize_clamps_and_keeps_blank_ad_cost_null() {
+	public function test_sanitize_clamps_and_keeps_blank_savings_figures_null() {
 		$out = Settings::sanitize(
 			array(
 				'ad_cost'              => '',
@@ -127,7 +132,7 @@ class SettingsAndProductTest extends TestCase {
 			)
 		);
 		$this->assertNull( $out['ad_cost'] );
-		$this->assertSame( 100, $out['return_anyway_pct'] );
+		$this->assertNull( $out['return_anyway_pct'], 'Out of range is not turned into 100' );
 		$this->assertEquals( 100, $out['coupon_amount'] );
 		$this->assertSame( 0, $out['reminder_days_before'] );
 		$this->assertSame( Settings::default_consent_text(), $out['consent_text'] );
@@ -135,6 +140,33 @@ class SettingsAndProductTest extends TestCase {
 
 		$out = Settings::sanitize( array( 'ad_cost' => '0' ) );
 		$this->assertSame( 0.0, $out['ad_cost'], 'Explicit 0 is a real value' );
+	}
+
+	public function test_savings_numbers_are_read_exactly_or_not_at_all() {
+		$this->assertSame( 1000.0, Settings::savings_number( 'ad_cost', '1e3' ) );
+		$this->assertSame( 0.0005, Settings::savings_number( 'cost_per_email', ' 0.0005 ' ) );
+		$this->assertSame( 37.5, Settings::savings_number( 'return_anyway_pct', '37.5' ) );
+		$this->assertSame( 100.0, Settings::savings_number( 'return_anyway_pct', '100' ) );
+		foreach ( array( '', 'abc', '12abc', '-1', '1e999', array( 5 ), null, '<b>5</b>' ) as $bad ) {
+			$this->assertNull( Settings::savings_number( 'ad_cost', $bad ), var_export( $bad, true ) );
+		}
+		$this->assertNull( Settings::savings_number( 'return_anyway_pct', '100.1' ) );
+		update_option( 'woocommerce_price_decimal_sep', ',' );
+		$this->assertSame( 12.5, Settings::savings_number( 'ad_cost', '12,5' ) );
+	}
+
+	public function test_invalid_savings_figures_keep_the_saved_value_and_show_an_error() {
+		global $wp_settings_errors;
+		$wp_settings_errors = array();
+		Settings::update( array( 'ad_cost' => 150, 'return_anyway_pct' => 40 ) );
+		$page = new \AlmostOut\Admin\SettingsPage();
+		$out  = $page->sanitize( array( 'ad_cost' => '-5', 'return_anyway_pct' => '101', 'cost_per_email' => '', 'cost_per_whatsapp' => '0' ) );
+		$this->assertSame( 150.0, $out['ad_cost'] );
+		$this->assertSame( 40.0, $out['return_anyway_pct'] );
+		$this->assertNull( $out['cost_per_email'] );
+		$this->assertSame( 0.0, $out['cost_per_whatsapp'] );
+		$this->assertSame( array( 'almostout_ad_cost', 'almostout_return_anyway_pct' ), wp_list_pluck( get_settings_errors( Settings::OPTION ), 'code' ) );
+		$wp_settings_errors = array();
 	}
 
 	public function test_variation_inherits_or_overrides_parent() {

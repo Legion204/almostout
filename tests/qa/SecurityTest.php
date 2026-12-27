@@ -161,7 +161,7 @@ class SecurityTest extends QaTestCase {
 		$this->assertSame( 'percent', $s['coupon_type'] );
 		$this->assertSame( 100.0, $s['coupon_amount'] );
 		$this->assertSame( array( 12, 3 ), $s['coupon_excluded_products'] );
-		$this->assertSame( 0.0, $s['ad_cost'] );
+		$this->assertNull( $s['ad_cost'], 'an invalid cost is not set, never a made-up 0' );
 		$this->assertTrue( $s['auto_send'], 'any non-empty string is on (checkbox semantics)' );
 		$this->assertSame( array_keys( Settings::defaults() ), array_keys( $s ), 'no unknown keys are stored' );
 	}
