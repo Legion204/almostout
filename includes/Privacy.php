@@ -201,8 +201,9 @@ final class Privacy {
 	}
 
 	/**
-	 * Eraser callback. Removes the contact and everything linked to it. Order results keep
-	 * their anonymous amounts (for the dashboard) but lose the link to the person.
+	 * Eraser callback. Removes the contact and everything linked to it. Order results and the
+	 * event log keep their anonymous amounts and counts (for the dashboard) but lose the link
+	 * to the person.
 	 *
 	 * @param string $email Email address.
 	 * @param int    $page  Page (unused: everything is erased at once).
@@ -271,11 +272,11 @@ final class Privacy {
 			$args = array_merge( array( Install::table( 'links' ) ), $reminder_ids );
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $in holds %d placeholders only.
 			$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE reminder_id IN ($in)", $args ) );
-			$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE reminder_id IN ($in)", array_merge( array( Install::table( 'events' ) ), $reminder_ids ) ) );
+			$wpdb->query( $wpdb->prepare( "UPDATE %i SET reminder_id = NULL, contact_id = NULL, link_id = NULL, order_id = NULL WHERE reminder_id IN ($in)", array_merge( array( Install::table( 'events' ) ), $reminder_ids ) ) );
 			$wpdb->query( $wpdb->prepare( "UPDATE %i SET reminder_id = NULL, contact_id = NULL WHERE reminder_id IN ($in)", array_merge( array( Install::table( 'order_results' ) ), $reminder_ids ) ) );
 			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 		}
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE contact_id = %d', Install::table( 'events' ), $contact_id ) );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET reminder_id = NULL, contact_id = NULL, link_id = NULL, order_id = NULL WHERE contact_id = %d', Install::table( 'events' ), $contact_id ) );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET reminder_id = NULL, contact_id = NULL WHERE contact_id = %d', Install::table( 'order_results' ), $contact_id ) );
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE contact_id = %d', Install::table( 'reminder_items' ), $contact_id ) );
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE contact_id = %d', Install::table( 'reminders' ), $contact_id ) );

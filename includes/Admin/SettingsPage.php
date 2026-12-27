@@ -67,7 +67,41 @@ final class SettingsPage {
 		if ( ! isset( $input['coupon_excluded_products'] ) ) {
 			$input['coupon_excluded_products'] = array();
 		}
+		// An invalid figure keeps the saved one and says so, instead of becoming another number.
+		foreach ( self::savings_labels() as $key => $label ) {
+			$raw = isset( $input[ $key ] ) ? $input[ $key ] : '';
+			if ( ( is_scalar( $raw ) && '' === trim( (string) $raw ) ) || null !== Settings::savings_number( $key, $raw ) ) {
+				continue;
+			}
+			$input[ $key ] = Settings::get( $key );
+			add_settings_error(
+				Settings::OPTION,
+				'almostout_' . $key,
+				sprintf(
+					'return_anyway_pct' === $key
+						/* translators: %s: setting name */
+						? __( '%s must be a number from 0 to 100, so it was not changed. Your other settings were saved.', 'almostout' )
+						/* translators: %s: setting name */
+						: __( '%s must be 0 or more, so it was not changed. Your other settings were saved.', 'almostout' ),
+					$label
+				)
+			);
+		}
 		return Settings::sanitize( $input );
+	}
+
+	/**
+	 * Names of the figures behind the savings estimate.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function savings_labels() {
+		return array(
+			'ad_cost'           => __( 'Average customer acquisition cost (CAC)', 'almostout' ),
+			'return_anyway_pct' => __( 'Estimated organic reorder rate', 'almostout' ),
+			'cost_per_email'    => __( 'Cost per email', 'almostout' ),
+			'cost_per_whatsapp' => __( 'Cost per WhatsApp message', 'almostout' ),
+		);
 	}
 
 	/**
@@ -191,7 +225,7 @@ final class SettingsPage {
 			<?php
 			Header::render(
 				__( 'AlmostOut settings', 'almostout' ),
-				__( 'Reminder timing, customer consent, follow-up coupons and the ad savings estimate', 'almostout' ),
+				__( 'Reminder timing, customer consent, follow-up coupons and the acquisition savings estimate', 'almostout' ),
 				'admin-settings',
 				$actions
 			);
@@ -354,36 +388,25 @@ final class SettingsPage {
 	}
 
 	/**
-	 * Ad savings card.
+	 * Acquisition savings card.
 	 *
 	 * @param array $s Settings.
 	 */
 	private function render_savings( array $s ) {
+		$labels = self::savings_labels();
+		$any    = array( 'step' => 'any' );
 		?>
 		<section class="almostout-box" id="almostout-savings">
 			<div class="almostout-card-head">
-				<?php $this->heading( __( 'Estimated ad savings', 'almostout' ), __( 'Enter what you usually pay in ads to win back one repeat order. Leave it blank if you do not want a savings estimate on the dashboard.', 'almostout' ) ); ?>
+				<?php $this->heading( __( 'Estimated net acquisition savings', 'almostout' ), __( 'Your own figures for the estimate on the dashboard. AlmostOut never fills them in for you.', 'almostout' ) ); ?>
 			</div>
-			<div class="almostout-fields is-four">
-				<?php
-				$this->number_field(
-					$s,
-					'ad_cost',
-					/* translators: %s: currency symbol */
-					sprintf( __( 'Ad cost per repeat order (%s)', 'almostout' ), self::currency() ),
-					array(
-						'step'        => 'any',
-						'placeholder' => __( 'Empty (no estimate)', 'almostout' ),
-					)
-				);
-				$this->number_field( $s, 'return_anyway_pct', __( '% reordered anyway (your guess)', 'almostout' ), array( 'max' => '100' ) );
-				/* translators: %s: currency symbol */
-				$this->number_field( $s, 'cost_per_email', sprintf( __( 'Cost per email (%s)', 'almostout' ), self::currency() ), array( 'step' => 'any' ) );
-				/* translators: %s: currency symbol */
-				$this->number_field( $s, 'cost_per_whatsapp', sprintf( __( 'Cost per WhatsApp (%s)', 'almostout' ), self::currency() ), array( 'step' => 'any' ) );
-				?>
-			</div>
-			<p class="almostout-formula"><?php esc_html_e( 'Estimated ad savings = (orders via reminders × (1 − % reordered anyway) × ad cost) − coupons − message costs', 'almostout' ); ?></p>
+			<?php
+			$this->number_row( $s, 'ad_cost', $labels['ad_cost'], self::currency(), __( 'What you pay in advertising, on average, to acquire one customer. Leave it blank for no estimate.', 'almostout' ), $any );
+			$this->number_row( $s, 'return_anyway_pct', $labels['return_anyway_pct'], '%', __( 'Your estimate, from 0 to 100, of how many customers would have reordered without a reminder. AlmostOut cannot measure this.', 'almostout' ), $any + array( 'max' => '100' ) );
+			$this->number_row( $s, 'cost_per_email', $labels['cost_per_email'], self::currency(), __( 'What your email service charges per email. Enter 0 if sending is free. If it is blank, messaging costs are shown as unavailable.', 'almostout' ), $any );
+			$this->number_row( $s, 'cost_per_whatsapp', $labels['cost_per_whatsapp'], self::currency(), __( 'Enter 0 if you message customers for free.', 'almostout' ), $any );
+			?>
+			<p class="almostout-formula"><?php echo esc_html( Dashboard::formula() ); ?></p>
 		</section>
 		<?php
 	}

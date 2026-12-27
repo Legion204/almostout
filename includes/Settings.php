@@ -22,7 +22,18 @@ final class Settings {
 	const LINK_LIFETIME_DAYS = 30;
 
 	/**
-	 * Default values. The ad cost has no default on purpose: it is null until the owner sets it.
+	 * Figures behind the savings estimate and the highest value each accepts. The lowest is 0.
+	 */
+	const SAVINGS_MAX = array(
+		'ad_cost'           => 1.0E+12,
+		'return_anyway_pct' => 100,
+		'cost_per_email'    => 1.0E+12,
+		'cost_per_whatsapp' => 1.0E+12,
+	);
+
+	/**
+	 * Default values. The figures behind the savings estimate have no default on purpose: they are
+	 * null until the owner sets them.
 	 *
 	 * @return array<string, mixed>
 	 */
@@ -43,9 +54,9 @@ final class Settings {
 			'coupon_excluded_products' => array(),
 			'whatsapp_message'         => self::default_whatsapp_message(),
 			'ad_cost'                  => null,
-			'return_anyway_pct'        => 50,
-			'cost_per_email'           => 0,
-			'cost_per_whatsapp'        => 0,
+			'return_anyway_pct'        => null,
+			'cost_per_email'           => null,
+			'cost_per_whatsapp'        => null,
 			'delete_data_on_uninstall' => false,
 		);
 	}
@@ -112,12 +123,30 @@ final class Settings {
 	}
 
 	/**
-	 * Whether the owner has entered an ad cost.
+	 * Whether the owner has entered what the savings estimate needs: the average customer
+	 * acquisition cost and the organic reorder rate.
 	 *
 	 * @return bool
 	 */
-	public static function has_ad_cost() {
-		return null !== self::get( 'ad_cost' );
+	public static function savings_ready() {
+		return null !== self::get( 'ad_cost' ) && null !== self::get( 'return_anyway_pct' );
+	}
+
+	/**
+	 * Read one of the savings figures (see SAVINGS_MAX). Blank and invalid values are null:
+	 * they are never turned into a number the owner did not enter.
+	 *
+	 * @param string $key   Setting key.
+	 * @param mixed  $value Raw value.
+	 * @return float|null
+	 */
+	public static function savings_number( $key, $value ) {
+		$value = is_scalar( $value ) ? trim( (string) $value ) : '';
+		if ( ! is_numeric( $value ) ) {
+			$value = str_replace( wc_get_price_decimal_separator(), '.', $value );
+		}
+		$number = is_numeric( $value ) ? (float) $value : -1.0;
+		return $number >= 0 && $number <= self::SAVINGS_MAX[ $key ] ? $number : null;
 	}
 
 	/**
@@ -144,7 +173,6 @@ final class Settings {
 		$out['group_window_days']    = $int( 'group_window_days', 0, 30 );
 		$out['followup_days_after']  = $int( 'followup_days_after', 1, 60 );
 		$out['coupon_expiry_days']   = $int( 'coupon_expiry_days', 1, 365 );
-		$out['return_anyway_pct']    = $int( 'return_anyway_pct', 0, 100 );
 
 		foreach ( array( 'auto_send', 'followup_enabled', 'delete_data_on_uninstall' ) as $key ) {
 			$out[ $key ] = isset( $input[ $key ] ) ? (bool) $input[ $key ] : (bool) $defaults[ $key ];
@@ -165,22 +193,16 @@ final class Settings {
 		if ( 'percent' === $out['coupon_type'] ) {
 			$amount = min( 100.0, $amount );
 		}
-		$out['coupon_amount']     = $amount;
-		$out['coupon_min_spend']  = $money( 'coupon_min_spend' );
-		$out['cost_per_email']    = $money( 'cost_per_email' );
-		$out['cost_per_whatsapp'] = $money( 'cost_per_whatsapp' );
+		$out['coupon_amount']    = $amount;
+		$out['coupon_min_spend'] = $money( 'coupon_min_spend' );
 
 		$excluded = isset( $input['coupon_excluded_products'] ) ? (array) $input['coupon_excluded_products'] : array();
 		$excluded = array_values( array_unique( array_filter( array_map( 'absint', $excluded ) ) ) );
 
 		$out['coupon_excluded_products'] = $excluded;
 
-		// Ad cost stays null (not set) when empty; never invent a default.
-		$ad_cost = isset( $input['ad_cost'] ) ? trim( (string) $input['ad_cost'] ) : '';
-		if ( '' === $ad_cost ) {
-			$out['ad_cost'] = null;
-		} else {
-			$out['ad_cost'] = max( 0.0, (float) wc_format_decimal( $ad_cost ) );
+		foreach ( array_keys( self::SAVINGS_MAX ) as $key ) {
+			$out[ $key ] = self::savings_number( $key, isset( $input[ $key ] ) ? $input[ $key ] : null );
 		}
 
 		return $out;

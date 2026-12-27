@@ -1,6 +1,6 @@
 <?php
 /**
- * Dashboard: setup, key figures, recent activity and the savings estimate.
+ * Dashboard: setup, key figures, recent activity and the acquisition savings estimate.
  *
  * @package AlmostOut
  */
@@ -85,6 +85,63 @@ final class Dashboard {
 	}
 
 	/**
+	 * Name of the estimate.
+	 *
+	 * @return string
+	 */
+	private static function metric() {
+		return __( 'Estimated net acquisition savings', 'almostout' );
+	}
+
+	/**
+	 * The formula in words.
+	 *
+	 * @return string
+	 */
+	public static function formula() {
+		return __( 'Estimated net acquisition savings = (reminder-attributed orders × (1 − organic reorder rate) × average customer acquisition cost) − redeemed coupon discounts − messaging costs', 'almostout' );
+	}
+
+	/**
+	 * Link to the figures behind the estimate.
+	 *
+	 * @param string $text Link text.
+	 * @return string Escaped HTML.
+	 */
+	private static function savings_link( $text ) {
+		return '<a href="' . esc_url( admin_url( 'admin.php?page=' . SettingsPage::SLUG . '#almostout-savings' ) ) . '">' . esc_html( $text ) . '</a>';
+	}
+
+	/**
+	 * A tag next to an estimated amount.
+	 *
+	 * @return string Escaped HTML.
+	 */
+	private static function estimate_tag() {
+		return ' <span class="almostout-estimate-tag">' . esc_html__( 'Estimate', 'almostout' ) . '</span>';
+	}
+
+	/**
+	 * A number of orders; estimates can be fractions.
+	 *
+	 * @param float $orders Orders.
+	 * @return string
+	 */
+	private static function orders( $orders ) {
+		return number_format_i18n( $orders, floor( $orders ) === (float) $orders ? 0 : 2 );
+	}
+
+	/**
+	 * A percentage without needless zeros.
+	 *
+	 * @param float $pct Percentage.
+	 * @return string
+	 */
+	private static function percent( $pct ) {
+		return wc_format_localized_decimal( (string) round( (float) $pct, 2 ) ) . '%';
+	}
+
+	/**
 	 * Money.
 	 *
 	 * @param float $amount Amount.
@@ -141,7 +198,6 @@ final class Dashboard {
 	 */
 	private function render_key_figures( array $data ) {
 		$last_30 = __( 'in the last 30 days', 'almostout' );
-		$est     = $data['savings'];
 		$cards   = array(
 			array(
 				'icon'  => 'groups',
@@ -161,20 +217,45 @@ final class Dashboard {
 			array(
 				'icon'  => 'cart',
 				'tone'  => 'lavender',
-				'label' => __( 'Reorders attributed', 'almostout' ),
+				'label' => __( 'Reminder-attributed orders', 'almostout' ),
 				'value' => esc_html( number_format_i18n( $data['stats']['orders'] ) ),
 				'note'  => esc_html( $last_30 ),
 			),
-			array(
-				'icon'  => 'money-alt',
-				'tone'  => 'accent',
-				'label' => __( 'Estimated ad savings', 'almostout' ),
-				'value' => $est['has_estimate'] ? self::money( $est['savings'] ) . ' <span class="almostout-estimate-tag">' . esc_html__( 'Estimate', 'almostout' ) . '</span>' : '—',
-				'note'  => $est['has_estimate'] ? esc_html( $last_30 ) : '<a href="' . esc_url( admin_url( 'admin.php?page=' . SettingsPage::SLUG . '#almostout-savings' ) ) . '">' . esc_html__( 'Enter your ad cost', 'almostout' ) . '</a>',
-				'class' => $est['has_estimate'] && $est['savings'] < 0 ? 'is-negative' : '',
-			),
+			self::savings_card( $data['savings'], $last_30 ),
 		);
 		Ui::figures( $cards );
+	}
+
+	/**
+	 * Key figure for the estimate. Without everything it needs there is no amount, only the next step.
+	 *
+	 * @param array  $est    Result of Savings::calculate().
+	 * @param string $period Period in words.
+	 * @return array See Ui::figures().
+	 */
+	private static function savings_card( array $est, $period ) {
+		$card = array(
+			'icon'  => 'money-alt',
+			'tone'  => 'accent',
+			'label' => self::metric(),
+			'value' => '—',
+		);
+		switch ( $est['status'] ) {
+			case Savings::STATUS_SETUP:
+				$card['note'] = self::savings_link( in_array( 'ad_cost', $est['missing'], true ) ? __( 'Set your average acquisition cost', 'almostout' ) : __( 'Set your organic reorder rate', 'almostout' ) );
+				break;
+			case Savings::STATUS_EMPTY:
+				$card['note'] = esc_html__( 'No reminder-attributed orders in the last 30 days', 'almostout' );
+				break;
+			case Savings::STATUS_PARTIAL:
+				$card['note'] = self::savings_link( __( 'Set your messaging costs', 'almostout' ) );
+				break;
+			default:
+				$card['value'] = self::money( $est['savings'] ) . self::estimate_tag();
+				$card['note']  = esc_html( $period );
+				$card['class'] = $est['savings'] < 0 ? 'is-negative' : '';
+		}
+		return $card;
 	}
 
 	/**
@@ -274,9 +355,6 @@ final class Dashboard {
 	 * @param array{stats:array,savings:array} $data   Figures for the period.
 	 */
 	private function render_results( $period, array $data ) {
-		$stats = $data['stats'];
-		$est   = $data['savings'];
-		$pct   = (float) Settings::get( 'return_anyway_pct' );
 		$links = array();
 		foreach ( self::period_labels() as $key => $label ) {
 			$links[] = (string) $key === $period
@@ -290,49 +368,129 @@ final class Dashboard {
 				<p class="almostout-periods"><?php echo implode( ' | ', $links ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each link escaped above. ?></p>
 			</div>
 			<div class="almostout-results">
-				<?php $this->render_activity( $stats ); ?>
+				<?php $this->render_activity( $data['stats'] ); ?>
 				<div>
+					<?php $this->render_estimate( $data, self::period_labels()[ $period ] ); ?>
+				</div>
+			</div>
+		</section>
 		<?php
-		if ( ! $est['has_estimate'] ) {
-			echo '<p>';
-			printf(
-				/* translators: %s: link to settings */
-				esc_html__( 'Enter what an ad usually costs you per repeat order in %s to see an estimate. AlmostOut never guesses this number for you.', 'almostout' ),
-				'<a href="' . esc_url( admin_url( 'admin.php?page=' . SettingsPage::SLUG . '#almostout-savings' ) ) . '">' . esc_html__( 'Settings', 'almostout' ) . '</a>'
-			);
-			echo '</p>';
-		} else {
-			$negative = $est['savings'] < 0;
-			if ( $negative ) {
-				echo '<p>' . esc_html__( 'This is negative: in this period the discounts and message costs were higher than the ad spend the reminders are estimated to have saved.', 'almostout' ) . '</p>';
-			}
-			?>
-			<table class="almostout-table almostout-breakdown">
-				<caption class="screen-reader-text"><?php esc_html_e( 'How the estimate is calculated', 'almostout' ); ?></caption>
-				<tbody>
-					<tr><th scope="row"><?php esc_html_e( 'Orders placed via a reminder', 'almostout' ); ?></th><td><?php echo esc_html( number_format_i18n( $stats['orders'] ) ); ?></td></tr>
-					<tr><th scope="row">
-						<?php
-						/* translators: %s: percentage */
-						echo esc_html( sprintf( __( 'Minus the %s%% you assume would have reordered anyway', 'almostout' ), number_format_i18n( $pct, 0 ) ) );
-						?>
-					</th><td><?php echo esc_html( number_format_i18n( $est['incremental_orders'], 1 ) ); ?></td></tr>
-					<tr><th scope="row">
-						<?php
-						/* translators: %s: ad cost per order */
-						printf( esc_html__( '× your ad cost per order (%s)', 'almostout' ), self::money( (float) Settings::get( 'ad_cost' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- money() is escaped.
-						?>
-					</th><td><?php echo self::money( $est['ad_value'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- money() is escaped. ?></td></tr>
-					<tr><th scope="row"><?php esc_html_e( 'Minus AlmostOut coupon discounts', 'almostout' ); ?></th><td><?php echo self::money( -$est['discounts'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- money() is escaped. ?></td></tr>
-					<tr><th scope="row"><?php esc_html_e( 'Minus message costs', 'almostout' ); ?></th><td><?php echo self::money( -$est['message_costs'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- money() is escaped. ?></td></tr>
-					<tr class="almostout-total<?php echo $negative ? ' is-negative' : ''; ?>"><th scope="row"><?php esc_html_e( 'Estimated ad savings', 'almostout' ); ?></th><td><?php echo self::money( $est['savings'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- money() is escaped. ?></td></tr>
-				</tbody>
-			</table>
-			<?php
+	}
+
+	/**
+	 * The estimate: the figure or what is missing, its parts, and how it is worked out.
+	 *
+	 * @param array{stats:array,savings:array} $data   Figures for the period.
+	 * @param string                           $period Period in words.
+	 */
+	private function render_estimate( array $data, $period ) {
+		$est     = $data['savings'];
+		$partial = Savings::STATUS_PARTIAL === $est['status'];
+		$amount  = $partial ? $est['before_messages'] : $est['savings'];
+		$label   = $partial ? __( 'Estimated savings before messaging costs', 'almostout' ) : self::metric();
+		$tone    = null !== $amount && $amount < 0 ? ' is-negative' : '';
+
+		echo '<h3 class="almostout-estimate-title">' . esc_html( $label ) . ' <span class="almostout-muted">' . esc_html( $period ) . '</span></h3>';
+		if ( null !== $amount && $est['orders'] ) {
+			echo '<p class="almostout-estimate-value' . esc_attr( $tone ) . '">' . self::money( $amount ) . self::estimate_tag() . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Both return escaped HTML.
 		}
-		echo '</div></div>';
-		echo '<p class="almostout-muted">' . esc_html__( 'Estimated, not measured. It uses your own ad cost and your assumption about customers who would have come back anyway; change both in Settings. An order counts when the customer clicked a reminder link and ordered within 7 days in the same browser, or used an AlmostOut coupon. Cancelled and fully refunded orders are left out.', 'almostout' ) . '</p>';
-		echo '</section>';
+		echo '<p class="almostout-muted">' . esc_html__( 'Estimated advertising acquisition costs avoided through AlmostOut reminders, after accounting for estimated organic reorders, coupon discounts, and messaging costs.', 'almostout' ) . ' ' . esc_html__( 'This is an estimate, not guaranteed savings.', 'almostout' ) . '</p>';
+
+		if ( Savings::STATUS_SETUP === $est['status'] ) {
+			$text = in_array( 'ad_cost', $est['missing'], true )
+				? __( 'To see an estimate, set your average customer acquisition cost and organic reorder rate. AlmostOut never guesses these numbers for you.', 'almostout' )
+				: __( 'To see an estimate, set your organic reorder rate. AlmostOut never guesses this number for you.', 'almostout' );
+			echo '<p>' . esc_html( $text ) . ' ' . self::savings_link( __( 'Open settings', 'almostout' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- savings_link() is escaped.
+		} elseif ( $partial ) {
+			echo '<p>' . esc_html__( 'Messaging costs are unavailable: messages were sent in this period, but their cost is not set. Enter it, or 0 if sending is free, to see your net savings.', 'almostout' ) . ' ' . self::savings_link( __( 'Open settings', 'almostout' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- savings_link() is escaped.
+		} elseif ( Savings::STATUS_EMPTY === $est['status'] ) {
+			echo '<p>' . esc_html__( 'No reminder-attributed orders in this period, so there is nothing to estimate yet.', 'almostout' ) . '</p>';
+			if ( $est['message_costs'] > 0 ) {
+				/* translators: %s: amount */
+				echo '<p>' . sprintf( esc_html__( 'Messaging costs in this period: %s', 'almostout' ), self::money( $est['message_costs'] ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- money() is escaped.
+			}
+		} elseif ( $est['savings'] < 0 ) {
+			echo '<p>' . esc_html__( 'This is negative: in this period the discounts and messaging costs were higher than the acquisition cost the reminders are estimated to have avoided.', 'almostout' ) . '</p>';
+		}
+
+		if ( Savings::STATUS_EMPTY !== $est['status'] ) {
+			$this->render_breakdown( $est, $label, $amount, $tone );
+		}
+		$this->render_method( $data['stats'] );
+	}
+
+	/**
+	 * The parts of the estimate, in the order of the formula.
+	 *
+	 * @param array      $est    Result of Savings::calculate().
+	 * @param string     $label  Name of the last line.
+	 * @param float|null $amount Amount of the last line, or null.
+	 * @param string     $tone   Extra class of the last line.
+	 */
+	private function render_breakdown( array $est, $label, $amount, $tone ) {
+		$cac     = Settings::get( 'ad_cost' );
+		$rate    = Settings::get( 'return_anyway_pct' );
+		$not_set = esc_html__( 'Not set', 'almostout' );
+		$rows    = array(
+			array( __( 'Reminder-attributed orders', 'almostout' ), esc_html( self::orders( $est['orders'] ) ) ),
+			array(
+				/* translators: %s: percentage */
+				null === $rate ? __( 'Estimated organic reorders', 'almostout' ) : sprintf( __( 'Estimated organic reorders (%s)', 'almostout' ), self::percent( $rate ) ),
+				null === $rate ? $not_set : esc_html( self::orders( $est['organic_orders'] ) ),
+			),
+			array( __( 'Estimated incremental orders', 'almostout' ), null === $rate ? '—' : esc_html( self::orders( $est['incremental_orders'] ) ) ),
+			array( __( 'Average customer acquisition cost', 'almostout' ), null === $cac ? $not_set : self::money( $cac ) ),
+			array( __( 'Estimated acquisition cost avoided', 'almostout' ), null === $est['ad_value'] ? '—' : self::money( $est['ad_value'] ) ),
+			array( __( 'Redeemed coupon discounts', 'almostout' ), self::money( 0 - $est['discounts'] ) ),
+			array( __( 'Messaging costs', 'almostout' ), null === $est['message_costs'] ? esc_html__( 'Unavailable', 'almostout' ) : self::money( 0 - $est['message_costs'] ) ),
+		);
+		?>
+		<table class="almostout-table almostout-breakdown">
+			<caption class="screen-reader-text"><?php esc_html_e( 'How the estimate is calculated', 'almostout' ); ?></caption>
+			<tbody>
+				<?php foreach ( $rows as $row ) : ?>
+					<tr><th scope="row"><?php echo esc_html( $row[0] ); ?></th><td><?php echo $row[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></td></tr>
+				<?php endforeach; ?>
+				<tr class="almostout-total<?php echo esc_attr( $tone ); ?>"><th scope="row"><?php echo esc_html( $label ); ?></th><td><?php echo null === $amount ? '—' : self::money( $amount ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- money() is escaped. ?></td></tr>
+			</tbody>
+		</table>
+		<?php
+	}
+
+	/**
+	 * "How is this calculated?": the formula, the owner's assumptions and what counts.
+	 *
+	 * @param array $stats Stats for the period.
+	 */
+	private function render_method( array $stats ) {
+		$labels = SettingsPage::savings_labels();
+		$sent   = array(
+			'cost_per_email'    => $stats['emails'] + $stats['followups'],
+			'cost_per_whatsapp' => $stats['whatsapp'],
+		);
+		echo '<details class="almostout-method"><summary>' . esc_html__( 'How is this calculated?', 'almostout' ) . '</summary>';
+		echo '<p class="almostout-formula">' . esc_html( self::formula() ) . '</p>';
+		echo '<p>' . esc_html__( 'It uses the figures you entered:', 'almostout' ) . ' ' . self::savings_link( __( 'Change them', 'almostout' ) ) . '</p><ul>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- savings_link() is escaped.
+		foreach ( $labels as $key => $label ) {
+			$value = Settings::get( $key );
+			if ( null === $value ) {
+				$text = esc_html__( 'Not set', 'almostout' );
+			} elseif ( 'return_anyway_pct' === $key ) {
+				$text = esc_html( self::percent( $value ) );
+			} else {
+				// Costs per message can be smaller than the currency's smallest unit.
+				$text = wp_kses_post( wc_price( $value, array( 'decimals' => max( wc_get_price_decimals(), strlen( rtrim( substr( strrchr( number_format( $value, 6, '.', '' ), '.' ), 1 ), '0' ) ) ) ) ) );
+			}
+			if ( isset( $sent[ $key ] ) ) {
+				/* translators: 1: cost per message, 2: number of messages */
+				$format = null === $value ? esc_html__( '%1$s (%2$s sent in this period)', 'almostout' ) : esc_html__( '%1$s × %2$s in this period', 'almostout' );
+				$text   = sprintf( $format, $text, esc_html( number_format_i18n( $sent[ $key ] ) ) );
+			}
+			echo '<li>' . esc_html( $label ) . ': ' . $text . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+		}
+		echo '</ul>';
+		echo '<p>' . esc_html__( 'An order counts once, when the customer clicked a reminder link and ordered within 7 days in the same browser, or used a coupon from a reminder. Cancelled, deleted and fully refunded orders are left out. Coupon discounts are the amounts used on those orders, without tax; unused coupons cost nothing. The figures you enter apply to the whole period, including the past.', 'almostout' ) . '</p>';
+		echo '</details>';
 	}
 
 	/**
@@ -346,8 +504,7 @@ final class Dashboard {
 			array( __( 'Follow-up emails sent', 'almostout' ), esc_html( number_format_i18n( $stats['followups'] ) ) ),
 			array( __( 'WhatsApp messages opened', 'almostout' ), esc_html( number_format_i18n( $stats['whatsapp'] ) ) ),
 			array( __( 'Reorder link clicks', 'almostout' ), esc_html( number_format_i18n( $stats['clicks'] ) ) ),
-			array( __( 'Orders placed via a reminder', 'almostout' ), esc_html( number_format_i18n( $stats['orders'] ) ) ),
-			array( __( 'Revenue from those orders, after refunds', 'almostout' ), self::money( $stats['revenue'] ) ),
+			array( __( 'Revenue from reminder-attributed orders, after refunds', 'almostout' ), self::money( $stats['revenue'] ) ),
 		);
 		?>
 		<div>

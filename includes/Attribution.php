@@ -39,6 +39,12 @@ final class Attribution {
 		add_action( 'woocommerce_order_status_changed', array( $this, 'sync_by_id' ), 20, 1 );
 		add_action( 'woocommerce_order_refunded', array( $this, 'sync_by_id' ), 20, 1 );
 		add_action( 'woocommerce_refund_deleted', array( $this, 'sync_after_refund_deleted' ), 20, 2 );
+
+		add_action( 'woocommerce_trash_order', array( $this, 'order_removed' ) );
+		add_action( 'woocommerce_before_delete_order', array( $this, 'order_removed' ) );
+		add_action( 'wp_trash_post', array( $this, 'order_post_removed' ) );
+		add_action( 'before_delete_post', array( $this, 'order_post_removed' ) );
+		add_action( 'untrashed_post', array( $this, 'sync_by_id' ) ); // With HPOS, restoring changes the order status.
 	}
 
 	/**
@@ -116,6 +122,26 @@ final class Attribution {
 	}
 
 	/**
+	 * An order was trashed or deleted: its record stays but no longer counts.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public function order_removed( $order_id ) {
+		( new OrderResults() )->set_status( (int) $order_id, 'trash' );
+	}
+
+	/**
+	 * The same for orders stored as posts and removed as posts.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	public function order_post_removed( $post_id ) {
+		if ( 'shop_order' === get_post_type( $post_id ) ) {
+			$this->order_removed( $post_id );
+		}
+	}
+
+	/**
 	 * A refund was deleted: resync its parent order.
 	 *
 	 * @param int $refund_id Refund ID.
@@ -142,7 +168,8 @@ final class Attribution {
 	}
 
 	/**
-	 * Create or update the order_results row for an attributed order.
+	 * Create or update the order_results row for an attributed order. An order that was
+	 * recorded stays attributed, even if its coupon is deleted later.
 	 *
 	 * @param \WC_Order $order Order.
 	 * @return bool True if the order is attributed and was recorded.
@@ -153,26 +180,33 @@ final class Attribution {
 		$discount        = 0.0;
 
 		foreach ( $order->get_items( 'coupon' ) as $coupon_item ) {
+			if ( ! Coupons::is_ours( $coupon_item->get_code() ) ) {
+				continue;
+			}
+			$discount   += (float) $coupon_item->get_discount();
 			$reminder_id = Coupons::reminder_of( $coupon_item->get_code() );
 			if ( $reminder_id ) {
 				$coupon_reminder = $reminder_id;
-				$discount       += (float) $coupon_item->get_discount();
 			}
 		}
 
-		if ( ! $link_reminder && ! $coupon_reminder ) {
+		$results  = new OrderResults();
+		$recorded = $results->get( $order->get_id() );
+		if ( ! $link_reminder && ! $coupon_reminder && ! $recorded ) {
 			return false;
 		}
 
 		if ( $link_reminder && $coupon_reminder ) {
 			$attribution = 'both';
+		} elseif ( $recorded && ! $coupon_reminder ) {
+			$attribution = $recorded->attribution;
 		} else {
 			$attribution = $link_reminder ? 'link' : 'coupon';
 		}
 		$reminder_id = $link_reminder ? $link_reminder : $coupon_reminder;
 		$reminder    = ( new Repository\Reminders() )->find( $reminder_id );
 
-		return ( new OrderResults() )->upsert(
+		return $results->upsert(
 			$order->get_id(),
 			array(
 				'reminder_id'      => $reminder_id,

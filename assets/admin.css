@@ -148,7 +148,14 @@
 .almostout .almostout-health p { margin: 4px 0 0; }
 .almostout .almostout-health.is-success > .dashicons { color: var(--almostout-accent); }
 .almostout .almostout-health.is-warning > .dashicons { color: var(--almostout-warning); }
-.almostout #almostout-results > .almostout-muted { margin-bottom: 0; }
+.almostout .almostout-estimate-title { margin: 0; color: var(--almostout-text); font-size: 14px; line-height: 20px; font-weight: 600; }
+.almostout .almostout-estimate-title .almostout-muted { margin-left: 4px; font-weight: 400; }
+.almostout .almostout-estimate-value { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 4px 0; font-size: 28px; line-height: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.almostout .almostout-estimate-value.is-negative { color: var(--almostout-error); }
+.almostout .almostout-method { margin-top: 16px; font-size: 13px; line-height: 18px; }
+.almostout .almostout-method summary { color: var(--almostout-link); font-weight: 600; cursor: pointer; }
+.almostout .almostout-method p { font-size: 13px; line-height: 18px; }
+.almostout .almostout-method ul { margin: 0 0 16px 20px; list-style: disc; }
 .almostout .almostout-periods { margin: 0; font-size: 13px; }
 .almostout .almostout-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .almostout .almostout-tip { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border: 1px solid var(--almostout-accent-border); border-radius: var(--almostout-radius-lg); background: var(--almostout-accent-bg); }
@@ -278,7 +285,6 @@
 .wrap.almostout-settings .select2-container .select2-selection--multiple { box-sizing: border-box; min-height: 36px; border-color: var(--almostout-input-border); border-radius: var(--almostout-radius); }
 .wrap.almostout-settings .select2-container .select2-selection--multiple .select2-search__field { height: 32px; min-height: 0; margin: 0; }
 .almostout .almostout-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: end; }
-.almostout .almostout-fields.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .almostout .almostout-fields.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .almostout .almostout-fields.is-off:not(:focus-within) { opacity: .6; }
 .almostout .almostout-placeholders { margin: 8px 0 0; line-height: 28px; }
@@ -311,11 +317,9 @@
 	.almostout .almostout-refill-help { padding-left: 0; }
 	.almostout .almostout-results,
 	.almostout .almostout-row { grid-template-columns: minmax(0, 1fr); }
-	.almostout .almostout-fields,
-	.almostout .almostout-fields.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.almostout .almostout-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media screen and (max-width: 600px) {
 	.almostout .almostout-kpis,
-	.almostout .almostout-fields,
-	.almostout .almostout-fields.is-four { grid-template-columns: minmax(0, 1fr); }
+	.almostout .almostout-fields { grid-template-columns: minmax(0, 1fr); }
 }

@@ -8,6 +8,7 @@
 namespace AlmostOut\Tests\Integration;
 
 use AlmostOut\Install;
+use AlmostOut\Settings;
 use AlmostOut\Tests\TestCase;
 
 /**
@@ -47,6 +48,29 @@ class InstallTest extends TestCase {
 
 	public function test_tests_run_with_hpos_enabled() {
 		$this->assertTrue( \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled() );
+	}
+
+	public function test_upgrade_to_3_unsets_figures_nobody_entered() {
+		$run = static function ( array $figures ) {
+			update_option( Settings::OPTION, array_merge( Settings::defaults(), $figures ) );
+			update_option( Install::DB_VERSION_OPTION, '2' );
+			Install::maybe_upgrade();
+			return array_intersect_key( Settings::all(), Settings::SAVINGS_MAX );
+		};
+		// The old defaults, saved without asking.
+		$this->assertSame(
+			array( 'ad_cost' => null, 'return_anyway_pct' => null, 'cost_per_email' => null, 'cost_per_whatsapp' => null ),
+			$run( array( 'ad_cost' => null, 'return_anyway_pct' => 50, 'cost_per_email' => 0, 'cost_per_whatsapp' => 0.0 ) )
+		);
+		// What the owner entered is kept.
+		$this->assertEquals(
+			array( 'ad_cost' => 150, 'return_anyway_pct' => 50, 'cost_per_email' => 0.5, 'cost_per_whatsapp' => null ),
+			$run( array( 'ad_cost' => 150, 'return_anyway_pct' => 50, 'cost_per_email' => 0.5, 'cost_per_whatsapp' => 0 ) )
+		);
+		// Runs once: a 0 entered after the upgrade stays.
+		Settings::update( array( 'cost_per_email' => 0 ) );
+		Install::maybe_upgrade();
+		$this->assertSame( 0.0, Settings::get( 'cost_per_email' ) );
 	}
 
 	public function test_upgrade_to_2_backfills_order_dates() {

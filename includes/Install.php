@@ -17,7 +17,7 @@ final class Install {
 	/**
 	 * Current schema version. Bump when the schema changes and add an upgrade step.
 	 */
-	const DB_VERSION = '2';
+	const DB_VERSION = '3';
 
 	/**
 	 * Option that stores the installed schema version.
@@ -38,6 +38,7 @@ final class Install {
 	private static function upgrade_steps() {
 		return array(
 			'2' => array( __CLASS__, 'upgrade_to_2' ),
+			'3' => array( __CLASS__, 'upgrade_to_3' ),
 		);
 	}
 
@@ -121,6 +122,27 @@ final class Install {
 				)
 			);
 		}
+	}
+
+	/**
+	 * Version 3: figures behind the savings estimate no longer have defaults. Earlier versions
+	 * saved a message cost of 0 and an organic reorder rate of 50 without asking, so those
+	 * become "not set". A rate saved together with an acquisition cost is kept.
+	 */
+	public static function upgrade_to_3() {
+		$settings = get_option( Settings::OPTION );
+		if ( ! is_array( $settings ) ) {
+			return;
+		}
+		foreach ( array( 'cost_per_email', 'cost_per_whatsapp' ) as $key ) {
+			if ( isset( $settings[ $key ] ) && 0.0 === (float) $settings[ $key ] ) {
+				$settings[ $key ] = null;
+			}
+		}
+		if ( ! isset( $settings['ad_cost'] ) && isset( $settings['return_anyway_pct'] ) && 50.0 === (float) $settings['return_anyway_pct'] ) {
+			$settings['return_anyway_pct'] = null;
+		}
+		update_option( Settings::OPTION, $settings, true );
 	}
 
 	/**

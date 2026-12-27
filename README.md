@@ -46,7 +46,7 @@ Before every send, AlmostOut checks again that the order is still valid, the cus
 - **WhatsApp button.** Opens WhatsApp (wa.me) with a prefilled message and reorder link for one customer at a time. You send it yourself; AlmostOut does not send messages.
 - **Past-order scan.** Finds customers from the last 180 days who are due now. They are listed on the Due page and never emailed automatically.
 - **Manual consent.** Record that one customer agreed, with the date and how they agreed.
-- **Dashboard.** Key figures, recent activity, quick actions, reminder health, and the estimated ad savings with its breakdown (see [Settings](#settings) for the formula).
+- **Dashboard.** Key figures, recent activity, quick actions, reminder health, and the estimated net acquisition savings with its breakdown (see [Settings](#settings) for the formula).
 - **Setup checklist** and a **Send test email** button.
 - **Privacy tools.** A personal data exporter and eraser, plus suggested privacy policy text.
 
@@ -78,7 +78,7 @@ Open **AlmostOut → Dashboard** and follow the setup checklist:
 1. **Set refill days on your products.** Edit a product; the field is on the **General** tab, and on each variation. Products without refill days never get reminders, so nothing is emailed until you do this.
 2. **Turn on the reminder email** under **WooCommerce → Settings → Emails → AlmostOut: refill reminder**.
 3. **Send yourself a test email** from the dashboard, or to any address from **AlmostOut → Settings**. If it does not arrive, your site cannot send email yet. Install an SMTP plugin or ask your host.
-4. Optional: **enter your ad cost per order** to see the savings estimate.
+4. Optional: **enter your average acquisition cost and organic reorder rate** to see the savings estimate.
 5. Optional: **scan past orders** on **AlmostOut → Due for refill**.
 
 ## Settings
@@ -94,17 +94,20 @@ Open **AlmostOut → Dashboard** and follow the setup checklist:
 | Checkout text (opt-out / opt-in) | "Do not send me refill reminders" / a consent sentence | One text for each mode. |
 | Follow-up coupon | Off | 10% off, valid 7 days, sent 5 days after the run-out date (or after the first email, if that went out later), no minimum spend. |
 | WhatsApp message template | Prefilled text | Placeholders: `{first_name}`, `{products}`, `{reorder_link}`, `{store_name}`. |
-| Ad cost per repeat order | Empty | No estimate until you enter it. AlmostOut never assumes a value. |
-| % reordered anyway | 50 | An assumption, not a measurement. |
-| Cost per email / Cost per WhatsApp | 0 | Subtracted from the estimate. |
+| Average customer acquisition cost (CAC) | Empty | What you pay in advertising to acquire one customer, in the store currency. No estimate until you enter it. |
+| Estimated organic reorder rate | Empty | 0–100%. Your assumption, not a measurement. No estimate until you enter it. |
+| Cost per email / Cost per WhatsApp message | Empty | Subtracted from the estimate. Enter 0 if sending is free; while empty, messaging costs are shown as unavailable. |
 | Delete data on uninstall | Off | See [Uninstalling](#uninstalling). |
 
-**Estimated ad savings** =
-(orders via reminders × (1 − % who would have reordered anyway) × ad cost per order)
-− AlmostOut coupon discounts − message costs.
+**Estimated net acquisition savings** =
+(reminder-attributed orders × (1 − organic reorder rate) × average customer acquisition cost)
+− redeemed coupon discounts − messaging costs.
 
-- An order counts if it was placed within 7 days of clicking a reminder link (same browser), or if it used an AlmostOut coupon.
-- Cancelled and fully refunded orders are left out, and revenue is shown after refunds.
+- An order counts if it was placed within 7 days of clicking a reminder link (same browser), or if it used a coupon from a reminder. Each order counts once, however many emails or clicks came before it.
+- Discounts are the amounts used on those orders, without tax. Unused coupons cost nothing.
+- Messaging costs are the messages sent in the period × your cost per message. AlmostOut has no access to your provider's bills, and WhatsApp messages count when you open them.
+- Your figures apply to the whole period shown, including the past. Update them if you change the store currency.
+- Cancelled, deleted and fully refunded orders are left out, and revenue is shown after refunds.
 - The figure is always labelled as an estimate. A negative result is shown as negative.
 
 **Consent and the law.** Some countries, for example in the EU and the UK, require customers to agree before you email them. There are limited exceptions for existing customers buying similar products. Choose the mode that fits the law where you and your customers are.
