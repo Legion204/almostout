@@ -64,12 +64,22 @@ final class Menu {
 			self::CAPABILITY,
 			self::SLUG,
 			array( $dashboard, 'render' ),
-			'dashicons-bell',
+			self::icon(),
 			56
 		);
 		add_submenu_page( self::SLUG, __( 'Dashboard', 'almostout' ), __( 'Dashboard', 'almostout' ), self::CAPABILITY, self::SLUG, array( $dashboard, 'render' ) );
 		add_submenu_page( self::SLUG, __( 'Due for refill', 'almostout' ), __( 'Due for refill', 'almostout' ), self::CAPABILITY, DuePage::SLUG, array( $this->due, 'render' ) );
 		add_submenu_page( self::SLUG, __( 'AlmostOut settings', 'almostout' ), __( 'Settings', 'almostout' ), self::CAPABILITY, SettingsPage::SLUG, array( $this->settings, 'render' ) );
+	}
+
+	/**
+	 * Menu icon as a data URI, the form in which WordPress recolours it to match the other menu icons.
+	 *
+	 * @return string
+	 */
+	private static function icon() {
+		$svg = (string) file_get_contents( ALMOSTOUT_DIR . 'assets/images/almostout-menu.svg' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file of this plugin.
+		return 'data:image/svg+xml;base64,' . base64_encode( $svg ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- The format add_menu_page() asks for.
 	}
 
 	/**

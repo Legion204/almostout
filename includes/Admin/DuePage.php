@@ -59,11 +59,7 @@ final class DuePage {
 			return;
 		}
 		delete_transient( $key );
-		printf(
-			'<div class="notice notice-%1$s is-dismissible"><p>%2$s</p></div>',
-			esc_attr( $flash['type'] ),
-			esc_html( $flash['message'] )
-		);
+		echo Ui::notice( $flash['type'], $flash['message'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
 	}
 
 	/**
@@ -92,31 +88,34 @@ final class DuePage {
 		$table = new DueTable();
 		$table->prepare_items();
 
-		echo '<div class="wrap almostout">';
-		Header::render(
+		Header::open(
 			__( 'Due for refill', 'almostout' ),
 			__( 'Customers who are almost out, including those without an email or consent', 'almostout' ),
-			'groups',
-			self::email_status() . self::scan_button(
-				/* translators: %d: number of days */
-				sprintf( __( 'Scan past orders (%d days)', 'almostout' ), Scan::DAYS ),
-				'button',
-				'update'
-			)
+			self::scan_button( self::scan_label(), 'button button-small', 'sync' ),
+			self::email_status()
 		);
 		self::print_flash();
-		self::render_scan_status();
+		$scan = Scan::state();
+		if ( 'running' === $scan['status'] ) {
+			echo Ui::notice( 'info', self::scan_text( $scan ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
+		}
 
-		$table->render_toolbar();
 		// Not wrapped in a form: each row's buttons are their own small forms.
 		$table->display();
 		?>
+		<div class="ao-list-foot">
+			<?php if ( 'done' === $scan['status'] ) : ?>
+				<p class="almostout-muted"><?php echo esc_html( self::scan_text( $scan ) ); ?></p>
+			<?php endif; ?>
+			<?php $table->render_pages(); ?>
+		</div>
+		<?php self::render_guide(); ?>
 		<div class="almostout-tip">
 			<?php echo Ui::icon( 'info' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?>
 			<p><?php esc_html_e( 'Emails you send here go through the same checks as automatic ones (in stock, valid order, not reordered, not unsubscribed) and are never sent twice. WhatsApp opens with your message filled in; AlmostOut does not send it for you.', 'almostout' ); ?></p>
 		</div>
-		</div>
 		<?php
+		Header::close();
 	}
 
 	/**
@@ -132,9 +131,9 @@ final class DuePage {
 			$url  = admin_url( 'admin.php?page=' . SettingsPage::SLUG );
 			$text = __( 'Automatic emails: Off', 'almostout' );
 		} else {
-			return '<span class="almostout-connected">' . Ui::icon( 'yes-alt' ) . esc_html__( 'Automatic emails: On', 'almostout' ) . '</span>';
+			return Ui::badge( __( 'Automatic emails: On', 'almostout' ), 'success' );
 		}
-		return '<a class="almostout-connected is-off" href="' . esc_url( $url ) . '">' . Ui::icon( 'warning' ) . esc_html( $text ) . '</a>';
+		return '<a href="' . esc_url( $url ) . '">' . Ui::badge( $text, 'warning' ) . '</a>';
 	}
 
 	/**
@@ -142,7 +141,7 @@ final class DuePage {
 	 *
 	 * @param string $label   Button label.
 	 * @param string $classes Button classes.
-	 * @param string $icon    Dashicon name, or empty.
+	 * @param string $icon    Icon name, or empty.
 	 * @return string
 	 */
 	public static function scan_button( $label, $classes = 'button', $icon = '' ) {
@@ -151,28 +150,66 @@ final class DuePage {
 	}
 
 	/**
-	 * Progress of a running past-order scan, or the result of the last one.
+	 * Label of the scan button.
+	 *
+	 * @return string
 	 */
-	private static function render_scan_status() {
-		$state = Scan::state();
+	public static function scan_label() {
+		/* translators: %d: number of days */
+		return sprintf( __( 'Scan past orders (%d days)', 'almostout' ), Scan::DAYS );
+	}
+
+	/**
+	 * Progress of a running past-order scan, or the result of the last one.
+	 *
+	 * @param array $state Scan state with status "running" or "done".
+	 * @return string
+	 */
+	private static function scan_text( array $state ) {
 		if ( 'running' === $state['status'] ) {
-			$text = sprintf(
+			return sprintf(
 				/* translators: %s: number of orders */
 				_n( 'Scanning past orders: %s order checked so far.', 'Scanning past orders: %s orders checked so far.', $state['orders'], 'almostout' ),
 				number_format_i18n( $state['orders'] )
 			) . ' ' . __( 'This runs in the background. Reload the page to see progress.', 'almostout' );
-		} elseif ( 'done' === $state['status'] ) {
-			$text = sprintf(
-				/* translators: 1: date, 2: number of orders, 3: number of products found */
-				__( 'Last scan of past orders: %1$s. %2$s orders checked, %3$s products found.', 'almostout' ),
-				Ui::date( $state['finished_at'] ),
-				number_format_i18n( $state['orders'] ),
-				number_format_i18n( $state['items'] )
-			);
-		} else {
-			return;
 		}
-		echo '<p class="almostout-muted almostout-scan-status">' . esc_html( $text ) . '</p>';
+		return sprintf(
+			/* translators: 1: date, 2: number of orders, 3: number of products found */
+			__( 'Last scan of past orders: %1$s. %2$s orders checked, %3$s products found.', 'almostout' ),
+			Ui::date( $state['finished_at'] ),
+			number_format_i18n( $state['orders'] ),
+			number_format_i18n( $state['items'] )
+		);
+	}
+
+	/**
+	 * What each status in the list means.
+	 */
+	private static function render_guide() {
+		$guide = array(
+			array( Ui::badge( __( 'Ready to email', 'almostout' ), 'info', 'mail' ), __( 'Due and waiting for you to send. The row says why it was not emailed automatically.', 'almostout' ) ),
+			array( Ui::badge( __( 'Reminder scheduled', 'almostout' ), 'info' ), __( 'The email goes out automatically on the date shown.', 'almostout' ) ),
+			array( Ui::badge( __( 'Sent', 'almostout' ), 'success' ), __( 'The reminder email was sent.', 'almostout' ) ),
+			array( Ui::badge( __( 'Follow-up due', 'almostout' ), 'warning', 'tag' ), __( 'The reminder was sent, and the customer has not reordered.', 'almostout' ) ),
+			array( Ui::badge( __( 'Needs review', 'almostout' ), 'warning' ), __( 'Sending was interrupted. Say whether the email arrived.', 'almostout' ) ),
+			array( Ui::badge( __( 'No consent', 'almostout' ), 'warning', 'info' ), __( 'The customer has not agreed to reminders.', 'almostout' ) ),
+			array( Ui::badge( __( 'No email', 'almostout' ), 'neutral' ), __( 'There is no email address for this customer.', 'almostout' ) ),
+			array( Ui::badge( __( 'Not sent', 'almostout' ), 'neutral' ), __( 'The email was skipped or did not arrive. The row says more.', 'almostout' ) ),
+			array( Ui::badge( __( 'Unsubscribed', 'almostout' ), 'error' ), __( 'The customer asked not to get reminders and must not be contacted.', 'almostout' ) ),
+		);
+		?>
+		<details class="almostout-box ao-guide">
+			<summary><?php esc_html_e( 'What the statuses mean', 'almostout' ); ?></summary>
+			<dl>
+				<?php foreach ( $guide as $entry ) : ?>
+					<div>
+						<dt><?php echo $entry[0]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in badge(). ?></dt>
+						<dd><?php echo esc_html( $entry[1] ); ?></dd>
+					</div>
+				<?php endforeach; ?>
+			</dl>
+		</details>
+		<?php
 	}
 
 	/**

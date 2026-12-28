@@ -179,9 +179,28 @@ class DueTable extends \WP_List_Table {
 	}
 
 	/**
+	 * Link to this list.
+	 *
+	 * @param array $args Query arguments; empty ones are left out.
+	 * @return string
+	 */
+	private static function list_url( array $args = array() ) {
+		return add_query_arg( array_map( 'rawurlencode', array_filter( $args, 'strlen' ) ), admin_url( 'admin.php?page=' . DuePage::SLUG ) );
+	}
+
+	/**
+	 * Current search text.
+	 *
+	 * @return string
+	 */
+	private static function search_text() {
+		return isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter.
+	}
+
+	/**
 	 * Filter tabs and search. The filter and the search text are kept together.
 	 */
-	public function render_toolbar() {
+	private function render_toolbar() {
 		$labels  = array(
 			'all'          => __( 'All due', 'almostout' ),
 			'ready'        => __( 'Ready to email', 'almostout' ),
@@ -191,27 +210,27 @@ class DueTable extends \WP_List_Table {
 			'missing_job'  => __( 'Missing job', 'almostout' ),
 		);
 		$current = $this->view();
-		$search  = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter.
+		$search  = self::search_text();
 		foreach ( array( 'needs_review', 'missing_job' ) as $rare ) {
 			if ( ! $this->counts[ $rare ] && $rare !== $current ) {
 				unset( $labels[ $rare ] ); // Only shown when there is something to do.
 			}
 		}
 		?>
-		<div class="almostout-box almostout-toolbar">
-			<nav class="almostout-filters" aria-label="<?php esc_attr_e( 'Filter due customers', 'almostout' ); ?>">
+		<div class="almostout-toolbar">
+			<nav class="almostout-filters ao-tabs" aria-label="<?php esc_attr_e( 'Filter due customers', 'almostout' ); ?>">
 				<?php
 				foreach ( $labels as $view => $label ) {
-					$args = array( 'page' => DuePage::SLUG );
-					if ( 'all' !== $view ) {
-						$args['view'] = $view;
-					}
-					if ( '' !== $search ) {
-						$args['s'] = rawurlencode( $search );
-					}
 					printf(
-						'<a href="%1$s"%2$s>%3$s (%4$s)</a>',
-						esc_url( add_query_arg( $args, admin_url( 'admin.php' ) ) ),
+						'<a href="%1$s"%2$s>%3$s <span class="ao-count">%4$s</span></a>',
+						esc_url(
+							self::list_url(
+								array(
+									'view' => 'all' === $view ? '' : $view,
+									's'    => $search,
+								)
+							)
+						),
 						$view === $current ? ' aria-current="page"' : '',
 						esc_html( $label ),
 						esc_html( number_format_i18n( $this->counts[ $view ] ) )
@@ -233,36 +252,86 @@ class DueTable extends \WP_List_Table {
 	}
 
 	/**
-	 * Table classes: automatic column widths and no stripes.
-	 *
-	 * @return string[]
+	 * Print the card: filters and search (full list only), then the table or an empty state.
 	 */
-	protected function get_table_classes() {
-		return array( 'widefat', $this->_args['plural'] );
+	public function display() {
+		?>
+		<div class="almostout-box almostout-due">
+			<?php
+			if ( $this->contact_id ) {
+				?>
+				<div class="almostout-box-head">
+					<h2><?php esc_html_e( 'Open refill reminders', 'almostout' ); ?></h2>
+				</div>
+				<?php
+			} else {
+				$this->render_toolbar();
+			}
+			if ( $this->has_items() ) {
+				$this->screen->render_screen_reader_content( 'heading_list' );
+				// Not WordPress's own table class: its small-screen rules hide columns, and here status and actions stay visible.
+				// The roles keep it a table for screen readers when small screens show the rows as blocks.
+				?>
+				<table class="ao-list" role="table">
+					<thead role="rowgroup"><tr role="row"><?php $this->print_column_headers(); ?></tr></thead>
+					<tbody id="the-list" role="rowgroup"><?php $this->display_rows(); ?></tbody>
+				</table>
+				<?php
+			} else {
+				$this->no_items();
+			}
+			?>
+		</div>
+		<?php
 	}
 
 	/**
-	 * Print the table in a card, with page links below only when there is more than one page.
+	 * Page links, only when there is more than one page.
 	 */
-	public function display() {
-		if ( ! $this->contact_id ) {
-			$this->screen->render_screen_reader_content( 'heading_list' );
-		}
-		?>
-		<div class="almostout-box almostout-due<?php echo $this->contact_id ? ' almostout-recent' : ''; ?>">
-			<?php if ( $this->contact_id ) : ?>
-				<div class="almostout-box-head">
-					<h2><?php echo Ui::icon( 'bell' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Open refill reminders', 'almostout' ); ?></h2>
-				</div>
-			<?php endif; ?>
-			<table class="wp-list-table <?php echo esc_attr( implode( ' ', $this->get_table_classes() ) ); ?>">
-				<thead><tr><?php $this->print_column_headers(); ?></tr></thead>
-				<tbody id="the-list"><?php $this->display_rows_or_placeholder(); ?></tbody>
-			</table>
-		</div>
-		<?php
+	public function render_pages() {
 		if ( $this->get_pagination_arg( 'total_pages' ) > 1 ) {
-			$this->display_tablenav( 'bottom' );
+			echo '<div class="tablenav bottom">';
+			$this->pagination( 'bottom' );
+			echo '</div>';
+		}
+	}
+
+	/**
+	 * Column headers, with sort links.
+	 *
+	 * @param bool $with_id Unused; the headers are printed once.
+	 */
+	public function print_column_headers( $with_id = true ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only sorting.
+		$orderby = isset( $_GET['orderby'] ) ? sanitize_key( wp_unslash( $_GET['orderby'] ) ) : 'due_at';
+		$order   = isset( $_GET['order'] ) && 'desc' === sanitize_key( wp_unslash( $_GET['order'] ) ) ? 'desc' : 'asc';
+		// phpcs:enable
+		$sortable = $this->get_sortable_columns();
+		foreach ( $this->get_columns() as $column => $label ) {
+			if ( ! isset( $sortable[ $column ] ) ) {
+				printf( '<th scope="col" role="columnheader" class="column-%1$s">%2$s</th>', esc_attr( $column ), esc_html( $label ) );
+				continue;
+			}
+			$key    = $sortable[ $column ][0];
+			$sorted = $key === $orderby;
+			$arrow  = 'desc' === $order ? '↓' : '↑';
+			printf(
+				'<th scope="col" role="columnheader" class="column-%1$s is-sortable"%2$s><a href="%3$s">%4$s <span aria-hidden="true">%5$s</span></a></th>',
+				esc_attr( $column ),
+				$sorted ? ' aria-sort="' . ( 'desc' === $order ? 'descending' : 'ascending' ) . '"' : '',
+				esc_url(
+					self::list_url(
+						array(
+							'view'    => 'all' === $this->view() ? '' : $this->view(),
+							's'       => self::search_text(),
+							'orderby' => $key,
+							'order'   => $sorted && 'asc' === $order ? 'desc' : 'asc',
+						)
+					)
+				),
+				esc_html( $label ),
+				esc_html( $sorted ? $arrow : '↕' )
+			);
 		}
 	}
 
@@ -272,10 +341,16 @@ class DueTable extends \WP_List_Table {
 	 * @param object $row Row.
 	 */
 	public function single_row( $row ) {
-		parent::single_row( $row );
+		$columns = array_keys( $this->get_columns() );
+		echo '<tr role="row">';
+		foreach ( $columns as $column ) {
+			echo '<td role="cell" class="column-' . esc_attr( $column ) . ( $column === $columns[0] ? ' is-first' : '' ) . '">';
+			echo $this->{'column_' . $column}( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the column methods.
+			echo '</td>';
+		}
+		echo '</tr>';
 		if ( self::needs_consent( $row ) ) {
-			// "inline-edit-row" is WordPress's class for a full-width form row; it keeps the small-screen table layout off it.
-			echo '<tr id="' . esc_attr( self::drawer_id( $row ) ) . '" class="inline-edit-row almostout-drawer" hidden><td colspan="' . (int) $this->get_column_count() . '">';
+			echo '<tr role="row" id="' . esc_attr( self::drawer_id( $row ) ) . '" class="almostout-drawer" hidden><td role="cell" colspan="' . count( $columns ) . '">';
 			echo ManualConsent::inline_form( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in inline_form().
 			echo '</td></tr>';
 		}
@@ -306,14 +381,37 @@ class DueTable extends \WP_List_Table {
 	 */
 	public function no_items() {
 		if ( $this->contact_id ) {
-			esc_html_e( 'No open reminders. The next one starts when an order with refill days is completed.', 'almostout' );
+			echo '<p class="almostout-empty">' . esc_html__( 'No open reminders. The next one starts when an order with refill days is completed.', 'almostout' ) . '</p>';
 			return;
 		}
-		if ( 'all' !== $this->view() || ! empty( $_GET['s'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter.
-			esc_html_e( 'No customers match this filter or search.', 'almostout' );
-			return;
+		$search = self::search_text();
+		$view   = 'all' === $this->view() ? '' : $this->view();
+		echo '<div class="ao-empty">';
+		if ( '' !== $search ) {
+			?>
+			<h2>
+				<?php
+				/* translators: %s: search text */
+				echo esc_html( sprintf( __( 'Nothing matches “%s”', 'almostout' ), $search ) );
+				?>
+			</h2>
+			<p><?php esc_html_e( 'No customers match this filter or search.', 'almostout' ); ?> <?php esc_html_e( 'Try part of a customer name, an email address or a product name.', 'almostout' ); ?></p>
+			<a class="button" href="<?php echo esc_url( self::list_url( array( 'view' => $view ) ) ); ?>"><?php esc_html_e( 'Clear search', 'almostout' ); ?></a>
+			<?php
+		} elseif ( '' !== $view ) {
+			?>
+			<p><?php esc_html_e( 'No customers match this filter or search.', 'almostout' ); ?></p>
+			<a class="button" href="<?php echo esc_url( self::list_url() ); ?>"><?php esc_html_e( 'Show all due', 'almostout' ); ?></a>
+			<?php
+		} else {
+			Ui::jars();
+			?>
+			<h2><?php esc_html_e( 'No customers here yet', 'almostout' ); ?></h2>
+			<p><?php esc_html_e( 'Customers appear when their completed orders include products with refill days set.', 'almostout' ); ?></p>
+			<?php
+			echo DuePage::scan_button( DuePage::scan_label(), 'button button-primary' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in scan_button().
 		}
-		esc_html_e( 'No customers here yet. Customers appear when their completed orders include products with refill days set.', 'almostout' );
+		echo '</div>';
 	}
 
 	/**
@@ -356,32 +454,22 @@ class DueTable extends \WP_List_Table {
 		} else {
 			$reach = __( 'No email or phone', 'almostout' );
 		}
-		return '<strong><a href="' . esc_url( CustomerPage::url( (int) $row->contact_id ) ) . '">' . esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ) . '</a></strong>' . self::detail( $reach );
+		return '<strong><a href="' . esc_url( CustomerPage::url( (int) $row->contact_id ) ) . '">' . esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ) . '</a></strong>' . self::detail( $reach ) . self::consent_link( $row );
 	}
 
 	/**
-	 * Consent link under the customer, and the button that expands the row on small screens.
-	 * Customers who still need consent get a button in the Actions column instead, and the
-	 * customer page has its own consent button.
+	 * Consent link under the customer. Customers who still need consent get a button in the
+	 * Actions column instead.
 	 *
-	 * @param object $row         Row.
-	 * @param string $column_name Column.
-	 * @param string $primary     Primary column.
+	 * @param object $row Row.
 	 * @return string
 	 */
-	protected function handle_row_actions( $row, $column_name, $primary ) {
-		if ( $column_name !== $primary ) {
+	private static function consent_link( $row ) {
+		if ( self::needs_consent( $row ) ) {
 			return '';
 		}
-		if ( $this->contact_id || self::needs_consent( $row ) ) {
-			return '<button type="button" class="toggle-row"><span class="screen-reader-text">' . esc_html__( 'Show more details', 'almostout' ) . '</span></button>';
-		}
 		$label = ContactStatus::has_consent( $row ) ? __( 'Update consent record', 'almostout' ) : __( 'Record consent', 'almostout' );
-		return $this->row_actions(
-			array(
-				'consent' => '<a href="' . esc_url( ManualConsent::form_url( (int) $row->contact_id ) ) . '">' . esc_html( $label ) . '</a>',
-			)
-		);
+		return '<div class="ao-row-link"><a href="' . esc_url( ManualConsent::form_url( (int) $row->contact_id ) ) . '">' . esc_html( $label ) . '</a></div>';
 	}
 
 	/**
@@ -405,14 +493,14 @@ class DueTable extends \WP_List_Table {
 					number_format_i18n( (int) $item->quantity )
 				)
 			);
-			$out .= '<br><span class="almostout-muted"><a href="' . esc_url( OrderUtil::get_order_admin_edit_url( (int) $item->order_id ) ) . '">';
+			$out .= '<div class="almostout-muted"><a href="' . esc_url( OrderUtil::get_order_admin_edit_url( (int) $item->order_id ) ) . '">';
 			/* translators: %d: order number */
 			$out .= esc_html( sprintf( __( 'Order #%d', 'almostout' ), (int) $item->order_id ) ) . '</a>';
 			if ( $days ) {
 				/* translators: %s: number of days one unit lasts */
 				$out .= ' · ' . esc_html( sprintf( _n( '%s day per unit', '%s days per unit', $days, 'almostout' ), number_format_i18n( $days ) ) );
 			}
-			$out .= '</span></div>';
+			$out .= '</div></div>';
 		}
 		return $out;
 	}
@@ -426,13 +514,14 @@ class DueTable extends \WP_List_Table {
 	protected function column_due( $row ) {
 		$due  = strtotime( $row->due_at . ' UTC' );
 		$diff = human_time_diff( $due, time() );
-		$out  = '<span class="almostout-nowrap">' . esc_html( Ui::date( $row->due_at ) ) . '</span>';
+		// The label shows only on small screens, where the column headers are not next to the date.
+		$out = '<span class="ao-label">' . esc_html__( 'Expected run-out', 'almostout' ) . '</span><div class="almostout-nowrap">' . esc_html( Ui::date( $row->due_at ) ) . '</div>';
 		if ( $due >= time() ) {
 			/* translators: %s: time span, e.g. "3 days" */
 			return $out . self::detail( sprintf( __( 'in %s', 'almostout' ), $diff ) );
 		}
 		/* translators: %s: time span, e.g. "3 days" */
-		return $out . '<br><span class="almostout-muted is-overdue">' . esc_html( sprintf( __( '%s overdue', 'almostout' ), $diff ) ) . '</span>';
+		return $out . '<div class="almostout-muted is-overdue">' . esc_html( sprintf( __( '%s overdue', 'almostout' ), $diff ) ) . '</div>';
 	}
 
 	/**
@@ -442,7 +531,7 @@ class DueTable extends \WP_List_Table {
 	 * @return string
 	 */
 	private static function detail( $text ) {
-		return '<br><span class="almostout-muted">' . esc_html( $text ) . '</span>';
+		return '<div class="almostout-muted">' . esc_html( $text ) . '</div>';
 	}
 
 	/**
@@ -468,7 +557,7 @@ class DueTable extends \WP_List_Table {
 						: sprintf( __( 'Auto-send %s', 'almostout' ), Ui::date( $row->remind_at ) )
 				);
 			case Reminders::STATE_CLAIMED:
-				return Ui::badge( __( 'Sending…', 'almostout' ), 'info' );
+				return Ui::badge( __( 'Sending…', 'almostout' ), 'info', 'sync' );
 			case Reminders::STATE_NEEDS_REVIEW:
 				return Ui::badge( __( 'Needs review', 'almostout' ), 'warning' ) . self::detail( __( 'Sending was interrupted. It is not retried automatically, so the customer never gets two emails. Did it arrive?', 'almostout' ) );
 			case Reminders::STATE_CANCELLED:
@@ -484,7 +573,7 @@ class DueTable extends \WP_List_Table {
 		} else {
 			$why = __( 'Not emailed automatically because it was already due', 'almostout' );
 		}
-		return Ui::badge( __( 'Ready to email', 'almostout' ), 'info', 'email' ) . self::detail( $why );
+		return Ui::badge( __( 'Ready to email', 'almostout' ), 'info', 'mail' ) . self::detail( $why );
 	}
 
 	/**
@@ -528,7 +617,7 @@ class DueTable extends \WP_List_Table {
 		if ( ! ContactStatus::has_email( $row ) ) {
 			$phone = empty( $row->phone_normalized ) ? __( 'No usable phone number either', 'almostout' ) : __( 'Phone only', 'almostout' );
 			/* translators: %s: "Phone only" or "No usable phone number either" */
-			return Ui::badge( __( 'No email', 'almostout' ), 'neutral', 'email' ) . self::detail( 'scan' === $row->source ? sprintf( __( 'Past-order scan · %s', 'almostout' ), $phone ) : $phone );
+			return Ui::badge( __( 'No email', 'almostout' ), 'neutral' ) . self::detail( 'scan' === $row->source ? sprintf( __( 'Past-order scan · %s', 'almostout' ), $phone ) : $phone );
 		}
 		return Ui::badge( __( 'No consent', 'almostout' ), 'warning', 'info' ) . self::detail( __( 'Has not agreed to reminders', 'almostout' ) );
 	}
@@ -552,7 +641,7 @@ class DueTable extends \WP_List_Table {
 
 		$note = '';
 		if ( ContactStatus::can_whatsapp( $row ) ) {
-			$buttons .= WhatsApp::button( (int) $row->id, ! ContactStatus::has_email( $row ) );
+			$buttons .= WhatsApp::button( (int) $row->id );
 			if ( ! empty( $row->whatsapp_opened_at ) ) {
 				/* translators: %s: date */
 				$note = sprintf( __( 'WhatsApp opened %s', 'almostout' ), Ui::date( $row->whatsapp_opened_at ) );
@@ -569,6 +658,6 @@ class DueTable extends \WP_List_Table {
 			}
 		}
 		return ( '' !== $buttons ? '<div class="almostout-row-buttons">' . $buttons . '</div>' : '' )
-			. ( '' !== $note ? '<span class="almostout-muted">' . esc_html( $note ) . '</span>' : '' );
+			. ( '' !== $note ? self::detail( $note ) : '' );
 	}
 }

@@ -56,9 +56,9 @@ final class RefillFields {
 		$value = $product_object instanceof \WC_Product ? $product_object->get_meta( self::META_KEY, true ) : '';
 
 		?>
-		<div class="options_group almostout">
+		<div class="options_group almostout-wrap">
 			<div class="almostout-refill">
-				<p class="almostout-refill-title"><?php echo Ui::icon( 'bell' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'AlmostOut', 'almostout' ); ?></p>
+				<p class="almostout-refill-title"><span class="dashicons dashicons-bell" aria-hidden="true"></span><?php esc_html_e( 'AlmostOut', 'almostout' ); ?></p>
 				<?php
 				woocommerce_wp_text_input(
 					array(

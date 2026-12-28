@@ -32,7 +32,7 @@ final class TestEmail {
 	 * One-click button that sends the test to the current user and returns to the dashboard.
 	 *
 	 * @param string $classes Button classes.
-	 * @param string $icon    Dashicon name, or empty.
+	 * @param string $icon    Icon name, or empty.
 	 * @return string
 	 */
 	public static function button( $classes, $icon = '' ) {
@@ -54,11 +54,11 @@ final class TestEmail {
 	public static function render_notice() {
 		$status = isset( $_GET[ self::NOTICE_KEY ] ) ? sanitize_key( wp_unslash( $_GET[ self::NOTICE_KEY ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
 		if ( 'sent' === $status ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Test email sent. If it does not arrive, check your spam folder and your site\'s email sending setup.', 'almostout' ) . '</p></div>';
+			echo Ui::notice( 'success', __( 'Test email sent. If it does not arrive, check your spam folder and your site\'s email sending setup.', 'almostout' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
 		} elseif ( 'failed' === $status ) {
-			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__( 'The test email could not be sent. Check that the "AlmostOut: refill reminder" email is enabled in WooCommerce > Settings > Emails, and that your site can send email.', 'almostout' ) . '</p></div>';
+			echo Ui::notice( 'error', __( 'The test email could not be sent. Check that the "AlmostOut: refill reminder" email is enabled in WooCommerce > Settings > Emails, and that your site can send email.', 'almostout' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
 		} elseif ( 'invalid' === $status ) {
-			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__( 'Please enter a valid email address.', 'almostout' ) . '</p></div>';
+			echo Ui::notice( 'error', __( 'Please enter a valid email address.', 'almostout' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
 		}
 	}
 

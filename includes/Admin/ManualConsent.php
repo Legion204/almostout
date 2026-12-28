@@ -120,11 +120,11 @@ final class ManualConsent {
 		$from_customer = $contact && isset( $_GET['from'] ) && CustomerPage::ACTION === $_GET['from']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing.
 		$back          = $from_customer ? CustomerPage::url( (int) $contact->id ) : admin_url( 'admin.php?page=' . DuePage::SLUG );
 		$back_label    = $from_customer ? __( 'Back to customer', 'almostout' ) : __( 'Back to Due for refill', 'almostout' );
-		echo '<div class="wrap almostout">';
-		Header::render( __( 'Record consent', 'almostout' ) );
+		Header::open( __( 'Record consent', 'almostout' ) );
 		echo '<p><a href="' . esc_url( $back ) . '">&larr; ' . esc_html( $back_label ) . '</a></p>';
 		if ( ! $contact ) {
-			echo '<div class="notice notice-error"><p>' . esc_html__( 'Customer not found.', 'almostout' ) . '</p></div></div>';
+			echo Ui::notice( 'error', __( 'Customer not found.', 'almostout' ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
+			Header::close();
 			return;
 		}
 		$name = trim( $contact->first_name . ' ' . $contact->last_name );
@@ -161,8 +161,8 @@ final class ManualConsent {
 			</table>
 			<?php submit_button( __( 'Record consent', 'almostout' ) ); ?>
 		</form>
-		</div>
 		<?php
+		Header::close();
 	}
 
 	/**
@@ -182,6 +182,12 @@ final class ManualConsent {
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
 			<input type="hidden" name="contact" value="<?php echo (int) $contact; ?>">
 			<?php wp_nonce_field( self::ACTION . '_' . $contact, '_wpnonce', false ); ?>
+			<h3>
+				<?php
+				/* translators: %s: customer name */
+				echo esc_html( sprintf( __( 'Record consent for %s', 'almostout' ), '' !== $name ? $name : __( 'this customer', 'almostout' ) ) );
+				?>
+			</h3>
 			<div class="almostout-field">
 				<label for="almostout-consent-note-<?php echo (int) $id; ?>">
 					<?php
@@ -201,9 +207,9 @@ final class ManualConsent {
 			</div>
 			<label class="almostout-consent-confirm"><input type="checkbox" name="consent_confirm" value="1" required> <?php esc_html_e( 'This customer agreed to receive refill reminders.', 'almostout' ); ?></label>
 			<div class="almostout-consent-buttons">
-				<a href="<?php echo esc_url( self::form_url( $contact ) ); ?>"><?php esc_html_e( 'Write your own note', 'almostout' ); ?></a>
-				<button type="button" class="button button-small" data-almostout-close><?php esc_html_e( 'Cancel', 'almostout' ); ?></button>
 				<button type="submit" class="button button-small button-primary"><?php esc_html_e( 'Save consent', 'almostout' ); ?></button>
+				<button type="button" class="button button-small" data-almostout-close><?php esc_html_e( 'Cancel', 'almostout' ); ?></button>
+				<a href="<?php echo esc_url( self::form_url( $contact ) ); ?>"><?php esc_html_e( 'Write your own note', 'almostout' ); ?></a>
 			</div>
 		</form>
 		<?php

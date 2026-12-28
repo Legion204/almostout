@@ -302,7 +302,7 @@ class DueTest extends TestCase {
 		$this->assertMatchesRegularExpression( '/view=ready[^"]*" aria-current="page"/', $html );
 		$this->assertStringContainsString( 'name="view" value="ready"', $html );
 		$this->assertStringContainsString( 'No customers match', $html );
-		$this->assertStringNotContainsString( 'Needs review (', $html );
+		$this->assertStringNotContainsString( 'view=needs_review', $html );
 
 		Settings::update( array( 'auto_send' => false ) );
 		ob_start();

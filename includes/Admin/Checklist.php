@@ -139,74 +139,120 @@ final class Checklist {
 	}
 
 	/**
-	 * Render.
+	 * Whether every step is done, the optional ones too.
+	 *
+	 * @param array $items Items.
+	 * @return bool
+	 */
+	private static function all_done( array $items ) {
+		return count( $items ) === count( array_filter( wp_list_pluck( $items, 'done' ) ) );
+	}
+
+	/**
+	 * The card with the steps, while there is something left to do.
 	 */
 	public static function render() {
-		$items  = self::items();
-		$hidden = (bool) get_option( self::HIDDEN_OPTION );
-		$done   = count( array_filter( wp_list_pluck( $items, 'done' ) ) );
+		$items = self::items();
+		if ( get_option( self::HIDDEN_OPTION ) || self::all_done( $items ) ) {
+			return; // See render_summary().
+		}
+		?>
+		<section class="almostout-box ao-steps-card">
+			<div class="almostout-box-head">
+				<div>
+					<h2><?php esc_html_e( 'Finish setting up AlmostOut', 'almostout' ); ?></h2>
+					<p class="almostout-muted"><?php echo esc_html( self::required_done( $items ) ? __( 'Reminders are ready to go out.', 'almostout' ) : __( 'Just a few steps to get started.', 'almostout' ) ); ?></p>
+				</div>
+				<div class="ao-steps-progress">
+					<?php
+					self::render_progress( $items );
+					echo self::toggle_form( true, __( 'Hide checklist', 'almostout' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in toggle_form().
+					?>
+				</div>
+			</div>
+			<?php self::render_steps( $items ); ?>
+		</section>
+		<?php
+	}
 
-		$total = count( $items );
-
-		if ( $hidden ) {
-			echo '<p>' . self::toggle_form( false, __( 'Show the setup checklist', 'almostout' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in toggle_form().
+	/**
+	 * One line for the Quick actions card: the finished checklist folded up, or the button that brings a hidden one back.
+	 */
+	public static function render_summary() {
+		$items = self::items();
+		if ( get_option( self::HIDDEN_OPTION ) ) {
+			echo '<div class="ao-fact">' . self::toggle_form( false, __( 'Show the setup checklist', 'almostout' ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in toggle_form().
+			return;
+		}
+		if ( ! self::all_done( $items ) ) {
 			return;
 		}
 		?>
-		<section class="almostout-box almostout-checklist">
-			<div class="almostout-checklist-head">
-				<div>
-					<h2><?php echo esc_html( $done < $total ? __( 'Finish setting up AlmostOut', 'almostout' ) : __( 'AlmostOut is set up', 'almostout' ) ); ?></h2>
-					<div class="almostout-muted">
-						<?php
-						echo esc_html( self::required_done( $items ) ? __( 'Reminders are ready to go out.', 'almostout' ) : __( 'Just a few steps to get started.', 'almostout' ) );
-						echo ' ' . self::toggle_form( true, __( 'Hide checklist', 'almostout' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in toggle_form().
-						?>
-					</div>
-				</div>
-				<div class="almostout-checklist-progress">
-					<?php // The text beside it says the same; the bar is decoration. ?>
-					<div class="almostout-progress" aria-hidden="true"><span style="width:<?php echo (int) round( 100 * $done / max( 1, $total ) ); ?>%"></span></div>
-					<strong>
-						<?php
-						/* translators: 1: steps done, 2: total steps */
-						echo esc_html( sprintf( __( '%1$d of %2$d', 'almostout' ), $done, $total ) );
-						?>
-						<span class="screen-reader-text"><?php esc_html_e( 'steps done', 'almostout' ); ?></span>
-					</strong>
-				</div>
-			</div>
-			<ol class="almostout-steps">
-				<?php foreach ( array_values( $items ) as $i => $item ) : ?>
-					<li>
-						<?php
-						if ( $item['done'] ) {
-							echo Ui::icon( 'yes-alt' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon().
-						} else {
-							echo '<span class="almostout-step-number" aria-hidden="true">' . (int) ( $i + 1 ) . '</span>';
-						}
-						?>
-						<div>
-							<strong><?php echo esc_html( ( $i + 1 ) . '. ' . $item['label'] ); ?></strong>
-							<span class="screen-reader-text"><?php echo esc_html( $item['done'] ? __( '(done)', 'almostout' ) : __( '(not done)', 'almostout' ) ); ?></span>
-							<p class="almostout-muted">
-								<?php
-								echo esc_html( $item['help'] );
-								echo $item['optional'] ? ' ' . esc_html__( '(optional)', 'almostout' ) : '';
-								?>
-							</p>
+		<div class="ao-fact">
+			<?php echo Ui::icon( 'check' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?>
+			<details>
+				<summary><?php esc_html_e( 'AlmostOut is set up', 'almostout' ); ?> <?php self::render_progress( $items ); ?></summary>
+				<ul>
+					<?php foreach ( $items as $item ) : ?>
+						<li><?php echo esc_html( $item['label'] ); ?></li>
+					<?php endforeach; ?>
+				</ul>
+				<?php echo self::toggle_form( true, __( 'Hide checklist', 'almostout' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in toggle_form(). ?>
+			</details>
+		</div>
+		<?php
+	}
+
+	/**
+	 * "2 of 5".
+	 *
+	 * @param array $items Items.
+	 */
+	private static function render_progress( array $items ) {
+		?>
+		<span class="ao-progress">
+			<?php
+			/* translators: 1: steps done, 2: total steps */
+			echo esc_html( sprintf( __( '%1$d of %2$d', 'almostout' ), count( array_filter( wp_list_pluck( $items, 'done' ) ) ), count( $items ) ) );
+			?>
+			<span class="screen-reader-text"><?php esc_html_e( 'steps done', 'almostout' ); ?></span>
+		</span>
+		<?php
+	}
+
+	/**
+	 * The steps. The first open one has the stronger button.
+	 *
+	 * @param array $items Items.
+	 */
+	private static function render_steps( array $items ) {
+		$next = true;
+		?>
+		<ol class="ao-steps">
+			<?php foreach ( array_values( $items ) as $i => $item ) : ?>
+				<li>
+					<span class="ao-step-mark<?php echo $item['done'] ? ' is-done' : ''; ?>" aria-hidden="true"><?php echo $item['done'] ? Ui::icon( 'check' ) : (int) ( $i + 1 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?></span>
+					<div>
+						<h3><?php echo esc_html( $item['label'] ); ?> <span class="screen-reader-text"><?php echo esc_html( $item['done'] ? __( '(done)', 'almostout' ) : __( '(not done)', 'almostout' ) ); ?></span></h3>
+						<p class="almostout-muted">
 							<?php
-							if ( ! $item['done'] ) {
-								echo 'test_email' === $item['key']
-									? TestEmail::button( 'button button-primary' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in post_button().
-									: '<a href="' . esc_url( $item['url'] ) . '">' . esc_html( $item['link'] ) . '</a>';
-							}
+							echo esc_html( $item['help'] );
+							echo $item['optional'] ? ' ' . esc_html__( '(optional)', 'almostout' ) : '';
 							?>
-						</div>
-					</li>
-				<?php endforeach; ?>
-			</ol>
-		</section>
+						</p>
+					</div>
+					<?php
+					if ( ! $item['done'] ) {
+						$classes = 'button button-small' . ( $next ? ' almostout-button-accent' : '' );
+						$next    = false;
+						echo 'test_email' === $item['key']
+							? TestEmail::button( $classes ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in post_button().
+							: '<a class="' . esc_attr( $classes ) . '" href="' . esc_url( $item['url'] ) . '">' . esc_html( $item['link'] ) . '</a>';
+					}
+					?>
+				</li>
+			<?php endforeach; ?>
+		</ol>
 		<?php
 	}
 

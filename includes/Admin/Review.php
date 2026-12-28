@@ -55,14 +55,15 @@ final class Review {
 			) as $outcome => $label
 		) {
 			$out .= sprintf(
-				'<form method="post" action="%1$s" class="almostout-inline-form"><input type="hidden" name="action" value="%2$s"><input type="hidden" name="reminder" value="%3$d"><input type="hidden" name="kind" value="%4$s"><input type="hidden" name="outcome" value="%5$s">%6$s<button type="submit" class="button button-small">%7$s</button></form> ',
+				'<form method="post" action="%1$s" class="almostout-inline-form"><input type="hidden" name="action" value="%2$s"><input type="hidden" name="reminder" value="%3$d"><input type="hidden" name="kind" value="%4$s"><input type="hidden" name="outcome" value="%5$s">%6$s<button type="submit" class="button button-small%8$s">%7$s</button></form> ',
 				esc_url( admin_url( 'admin-post.php' ) ),
 				esc_attr( self::ACTION ),
 				(int) $reminder_id,
 				esc_attr( $kind ),
 				esc_attr( $outcome ),
 				wp_nonce_field( self::nonce_action( $reminder_id, $kind ), '_wpnonce', false, false ),
-				esc_html( $label )
+				esc_html( $label ),
+				'sent' === $outcome ? ' almostout-button-accent' : ''
 			);
 		}
 		return $out;

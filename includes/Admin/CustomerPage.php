@@ -73,12 +73,12 @@ final class CustomerPage {
 		if ( '' === $name ) {
 			$name = $contact ? __( '(no name)', 'almostout' ) : __( 'Customer', 'almostout' );
 		}
-		echo '<div class="wrap almostout">';
-		Header::render( $name, __( 'Reminders, products, orders and discount for this customer', 'almostout' ), 'admin-users', $contact ? self::contact_status( $contact ) : '' );
+		$back = '<a href="' . esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ) . '">' . Ui::icon( 'left' ) . esc_html__( 'Back to Due for refill', 'almostout' ) . '</a>';
+		Header::open( $name, null, null, $contact ? self::contact_status( $contact ) : '', 'ao-customer', $back );
 		DuePage::print_flash();
-		echo '<p class="almostout-back"><a href="' . esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ) . '">&larr; ' . esc_html__( 'Back to Due for refill', 'almostout' ) . '</a></p>';
 		if ( ! $contact ) {
-			echo '<div class="notice notice-error"><p>' . esc_html__( 'Customer not found.', 'almostout' ) . '</p></div></div>';
+			echo Ui::notice( 'error', __( 'Customer not found.', 'almostout' ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
+			Header::close();
 			return;
 		}
 
@@ -87,24 +87,25 @@ final class CustomerPage {
 		$table->prepare_items();
 
 		self::render_figures( $orders, $table->items );
-		$table->display();
 		?>
 		<div class="almostout-columns">
 			<div>
+				<?php // The list lays out its rows by the width of this box. ?>
+				<div class="ao-rows"><?php $table->display(); ?></div>
 				<?php
 				self::render_products( $orders, $table->open_items() );
 				self::render_orders( $orders, (int) $contact->id );
 				?>
 			</div>
-			<div class="almostout-side">
+			<div>
 				<?php
 				self::render_details( $contact, $orders );
 				CustomerCoupon::render( $contact );
 				?>
 			</div>
 		</div>
-		</div>
 		<?php
+		Header::close();
 	}
 
 	/**
@@ -122,7 +123,7 @@ final class CustomerPage {
 		}
 		return ContactStatus::has_email( $contact )
 			? Ui::badge( __( 'Can be emailed', 'almostout' ), 'success' )
-			: Ui::badge( __( 'No email', 'almostout' ), 'neutral', 'email' );
+			: Ui::badge( __( 'No email', 'almostout' ), 'neutral' );
 	}
 
 	/**
@@ -163,8 +164,6 @@ final class CustomerPage {
 		Ui::figures(
 			array(
 				array(
-					'icon'  => 'cart',
-					'tone'  => 'accent',
 					'label' => __( 'Paid orders', 'almostout' ),
 					'value' => esc_html( number_format_i18n( count( $paid ) ) . ( $orders->is_truncated() ? '+' : '' ) ),
 					'note'  => $orders->is_truncated()
@@ -173,22 +172,16 @@ final class CustomerPage {
 						: esc_html__( 'Processing and completed', 'almostout' ),
 				),
 				array(
-					'icon'  => 'money-alt',
-					'tone'  => 'accent',
 					'label' => __( 'Total spent', 'almostout' ),
 					'value' => self::money( $spent ),
 					'note'  => $average,
 				),
 				array(
-					'icon'  => 'calendar-alt',
-					'tone'  => 'sky',
 					'label' => __( 'Time since last order', 'almostout' ),
 					'value' => $last ? esc_html( human_time_diff( $last ) ) : '—',
 					'note'  => $last ? esc_html( wp_date( get_option( 'date_format' ), $last ) ) : esc_html__( 'No paid orders', 'almostout' ),
 				),
 				array(
-					'icon'  => 'clock',
-					'tone'  => 'lavender',
 					'label' => $due && $due < time() ? __( 'Overdue by', 'almostout' ) : __( 'Next run-out in', 'almostout' ),
 					'value' => $due ? esc_html( human_time_diff( $due ) ) : '—',
 					'note'  => esc_html( $due_note ),
@@ -215,22 +208,21 @@ final class CustomerPage {
 		?>
 		<section class="almostout-box almostout-recent">
 			<div class="almostout-box-head">
-				<h2><?php echo Ui::icon( 'products' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Products bought', 'almostout' ); ?></h2>
+				<h2><?php esc_html_e( 'Products bought', 'almostout' ); ?></h2>
 			</div>
 			<?php if ( ! $products ) : ?>
 				<p class="almostout-empty"><?php esc_html_e( 'No products in paid orders yet.', 'almostout' ); ?></p>
 			<?php else : ?>
-				<div class="almostout-table-scroll">
-				<table class="almostout-table">
-					<thead>
-						<tr>
-							<th scope="col"><?php esc_html_e( 'Product', 'almostout' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Bought', 'almostout' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Last bought', 'almostout' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Expected to run out', 'almostout' ); ?></th>
+				<table class="ao-list" role="table">
+					<thead role="rowgroup">
+						<tr role="row">
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Product', 'almostout' ); ?></th>
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Bought', 'almostout' ); ?></th>
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Last bought', 'almostout' ); ?></th>
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Expected to run out', 'almostout' ); ?></th>
 						</tr>
 					</thead>
-					<tbody>
+					<tbody role="rowgroup">
 						<?php foreach ( $products as $row ) : ?>
 							<?php
 							$id      = $row['variation_id'] ? $row['variation_id'] : $row['product_id'];
@@ -251,23 +243,24 @@ final class CustomerPage {
 							/* translators: %s: number of orders */
 							$times = sprintf( _n( 'in %s order', 'in %s orders', $row['orders'], 'almostout' ), number_format_i18n( $row['orders'] ) );
 							?>
-							<tr>
-								<td class="almostout-table-name">
-									<?php if ( $link ) : ?>
-										<a href="<?php echo esc_url( $link ); ?>"><?php echo esc_html( $row['name'] ); ?></a>
-									<?php else : ?>
-										<?php echo esc_html( $row['name'] ); ?>
-									<?php endif; ?>
-									<br><span class="almostout-muted"><?php echo esc_html( $cycle ); ?></span>
+							<tr role="row">
+								<td role="cell" class="column-customer is-first">
+									<strong>
+										<?php if ( $link ) : ?>
+											<a href="<?php echo esc_url( $link ); ?>"><?php echo esc_html( $row['name'] ); ?></a>
+										<?php else : ?>
+											<?php echo esc_html( $row['name'] ); ?>
+										<?php endif; ?>
+									</strong>
+									<div class="almostout-muted"><?php echo esc_html( $cycle ); ?></div>
 								</td>
-								<td><?php echo esc_html( $units ); ?><br><span class="almostout-muted"><?php echo esc_html( $times ); ?></span></td>
-								<td class="almostout-nowrap"><?php echo esc_html( wp_date( get_option( 'date_format' ), $row['last'] ) ); ?></td>
-								<td class="almostout-nowrap"><?php echo esc_html( isset( $due[ $key ] ) ? Ui::date( $due[ $key ] ) : '—' ); ?></td>
+								<td role="cell"><span class="ao-label"><?php esc_html_e( 'Bought', 'almostout' ); ?></span><div><?php echo esc_html( $units ); ?></div><div class="almostout-muted"><?php echo esc_html( $times ); ?></div></td>
+								<td role="cell" class="almostout-nowrap"><span class="ao-label"><?php esc_html_e( 'Last bought', 'almostout' ); ?></span><?php echo esc_html( wp_date( get_option( 'date_format' ), $row['last'] ) ); ?></td>
+								<td role="cell" class="almostout-nowrap"><span class="ao-label"><?php esc_html_e( 'Expected to run out', 'almostout' ); ?></span><?php echo esc_html( isset( $due[ $key ] ) ? Ui::date( $due[ $key ] ) : '—' ); ?></td>
 							</tr>
 						<?php endforeach; ?>
 					</tbody>
 				</table>
-				</div>
 			<?php endif; ?>
 		</section>
 		<?php
@@ -295,22 +288,21 @@ final class CustomerPage {
 		?>
 		<section class="almostout-box almostout-recent" id="almostout-orders">
 			<div class="almostout-box-head">
-				<h2><?php echo Ui::icon( 'backup' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Order history', 'almostout' ); ?></h2>
+				<h2><?php esc_html_e( 'Order history', 'almostout' ); ?></h2>
 			</div>
 			<?php if ( ! $all ) : ?>
 				<p class="almostout-empty"><?php esc_html_e( 'No orders found for this customer.', 'almostout' ); ?></p>
 			<?php else : ?>
-				<div class="almostout-table-scroll">
-				<table class="almostout-table">
-					<thead>
-						<tr>
-							<th scope="col"><?php esc_html_e( 'Order', 'almostout' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Products', 'almostout' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Status', 'almostout' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Total', 'almostout' ); ?></th>
+				<table class="ao-list" role="table">
+					<thead role="rowgroup">
+						<tr role="row">
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Order', 'almostout' ); ?></th>
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Products', 'almostout' ); ?></th>
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Status', 'almostout' ); ?></th>
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Total', 'almostout' ); ?></th>
 						</tr>
 					</thead>
-					<tbody>
+					<tbody role="rowgroup">
 						<?php
 						foreach ( array_slice( $all, ( $page - 1 ) * self::ORDERS_PER_PAGE, self::ORDERS_PER_PAGE ) as $order ) {
 							self::render_order( $order );
@@ -318,7 +310,6 @@ final class CustomerPage {
 						?>
 					</tbody>
 				</table>
-				</div>
 				<?php if ( $links ) : ?>
 					<nav class="almostout-pages" aria-label="<?php esc_attr_e( 'Order history pages', 'almostout' ); ?>"><?php echo wp_kses_post( $links ); ?></nav>
 				<?php endif; ?>
@@ -349,29 +340,30 @@ final class CustomerPage {
 			);
 		}
 		?>
-		<tr>
-			<td class="almostout-nowrap">
-				<a href="<?php echo esc_url( $order->get_edit_order_url() ); ?>">
+		<tr role="row">
+			<td role="cell" class="column-customer is-first">
+				<strong><a href="<?php echo esc_url( $order->get_edit_order_url() ); ?>">
 					<?php
 					/* translators: %s: order number */
 					echo esc_html( sprintf( __( 'Order #%s', 'almostout' ), $order->get_order_number() ) );
 					?>
-				</a>
+				</a></strong>
 				<?php if ( $created ) : ?>
-					<br><span class="almostout-muted"><?php echo esc_html( wp_date( get_option( 'date_format' ), $created->getTimestamp() ) ); ?></span>
+					<div class="almostout-muted"><?php echo esc_html( wp_date( get_option( 'date_format' ), $created->getTimestamp() ) ); ?></div>
 				<?php endif; ?>
 			</td>
-			<td><?php echo implode( '<br>', $lines ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></td>
-			<td><?php echo Ui::badge( wc_get_order_status_name( $status ), $tone ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in badge(). ?></td>
-			<td class="almostout-nowrap">
-				<?php echo wp_kses_post( wc_price( $order->get_total(), array( 'currency' => $order->get_currency() ) ) ); ?>
+			<td role="cell" class="column-products"><?php echo implode( '<br>', $lines ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></td>
+			<td role="cell" class="column-email"><?php echo Ui::badge( wc_get_order_status_name( $status ), $tone ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in badge(). ?></td>
+			<td role="cell" class="almostout-nowrap">
+				<span class="ao-label"><?php esc_html_e( 'Total', 'almostout' ); ?></span>
+				<div><?php echo wp_kses_post( wc_price( $order->get_total(), array( 'currency' => $order->get_currency() ) ) ); ?></div>
 				<?php if ( $refunded > 0 ) : ?>
-					<br><span class="almostout-muted">
+					<div class="almostout-muted">
 						<?php
 						/* translators: %s: amount */
 						echo wp_kses_post( sprintf( __( '%s refunded', 'almostout' ), wc_price( $refunded, array( 'currency' => $order->get_currency() ) ) ) );
 						?>
-					</span>
+					</div>
 				<?php endif; ?>
 			</td>
 		</tr>
@@ -405,13 +397,13 @@ final class CustomerPage {
 		}
 		?>
 		<section class="almostout-box">
-			<h2><?php echo Ui::icon( 'id' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Customer details', 'almostout' ); ?></h2>
+			<h2><?php esc_html_e( 'Customer details', 'almostout' ); ?></h2>
 			<dl class="almostout-details">
 				<?php foreach ( $rows as $label => $value ) : ?>
 					<div><dt><?php echo esc_html( $label ); ?></dt><dd><?php echo $value; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></dd></div>
 				<?php endforeach; ?>
 			</dl>
-			<a class="button" href="<?php echo esc_url( ManualConsent::form_url( (int) $contact->id, true ) ); ?>"><?php echo esc_html( ContactStatus::has_consent( $contact ) ? __( 'Update consent record', 'almostout' ) : __( 'Record consent', 'almostout' ) ); ?></a>
+			<a class="button ao-wide" href="<?php echo esc_url( ManualConsent::form_url( (int) $contact->id, true ) ); ?>"><?php echo esc_html( ContactStatus::has_consent( $contact ) ? __( 'Update consent record', 'almostout' ) : __( 'Record consent', 'almostout' ) ); ?></a>
 		</section>
 		<?php
 	}

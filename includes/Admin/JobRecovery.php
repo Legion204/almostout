@@ -31,7 +31,7 @@ final class JobRecovery {
 	 * @return string Escaped HTML.
 	 */
 	public static function button() {
-		return Ui::post_button( self::ACTION, __( 'Schedule again', 'almostout' ), 'button button-small' );
+		return Ui::post_button( self::ACTION, __( 'Schedule again', 'almostout' ), 'button button-small almostout-button-accent' );
 	}
 
 	/**

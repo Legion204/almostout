@@ -79,8 +79,8 @@ final class CustomerCoupon {
 			return Ui::badge( __( 'Active', 'almostout' ), 'success' );
 		}
 		return $coupon->get_usage_count() > 0
-			? Ui::badge( __( 'Used', 'almostout' ), 'info', 'cart' )
-			: Ui::badge( __( 'Expired', 'almostout' ), 'neutral' );
+			? Ui::badge( __( 'Used', 'almostout' ), 'neutral' )
+			: Ui::badge( __( 'Expired', 'almostout' ), 'neutral', 'clock' );
 	}
 
 	/**
@@ -101,7 +101,7 @@ final class CustomerCoupon {
 		$coupons = Coupons::of_contact( (int) $contact->id );
 		?>
 		<section class="almostout-box" id="almostout-coupon">
-			<h2><?php echo Ui::icon( 'tag' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Discount coupon', 'almostout' ); ?></h2>
+			<h2><?php esc_html_e( 'Discount coupon', 'almostout' ); ?></h2>
 			<?php if ( $coupons ) : ?>
 				<ul class="almostout-coupons">
 					<?php foreach ( $coupons as $coupon ) : ?>
@@ -123,13 +123,13 @@ final class CustomerCoupon {
 						?>
 						<li>
 							<div class="almostout-coupon-head">
-								<a href="<?php echo esc_url( (string) get_edit_post_link( $coupon->get_id(), 'raw' ) ); ?>"><?php echo esc_html( $code ); ?></a>
+								<a href="<?php echo esc_url( (string) get_edit_post_link( $coupon->get_id(), 'raw' ) ); ?>"><code><?php echo esc_html( $code ); ?></code></a>
 								<?php echo self::status( $coupon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in badge(). ?>
+								<?php if ( Coupons::is_usable( $coupon ) ) : ?>
+									<button type="button" class="button button-small" data-clipboard-text="<?php echo esc_attr( $code ); ?>" data-almostout-copied="<?php esc_attr_e( 'Copied', 'almostout' ); ?>" hidden><?php esc_html_e( 'Copy code', 'almostout' ); ?></button>
+								<?php endif; ?>
 							</div>
 							<span class="almostout-muted"><?php echo esc_html( implode( ' · ', $terms ) ); ?></span>
-							<?php if ( Coupons::is_usable( $coupon ) ) : ?>
-								<button type="button" class="button button-small" data-clipboard-text="<?php echo esc_attr( $code ); ?>" data-almostout-copied="<?php esc_attr_e( 'Copied', 'almostout' ); ?>" hidden><?php esc_html_e( 'Copy code', 'almostout' ); ?></button>
-							<?php endif; ?>
 						</li>
 					<?php endforeach; ?>
 				</ul>
@@ -138,7 +138,7 @@ final class CustomerCoupon {
 				<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
 				<input type="hidden" name="contact" value="<?php echo (int) $contact->id; ?>">
 				<?php wp_nonce_field( self::ACTION . '_' . (int) $contact->id, '_wpnonce', false ); ?>
-				<div class="almostout-fields is-two">
+				<div class="ao-form-rows">
 					<div class="almostout-field">
 						<label for="almostout-coupon-type"><?php esc_html_e( 'Discount type', 'almostout' ); ?></label>
 						<select id="almostout-coupon-type" name="coupon[type]">
@@ -163,7 +163,7 @@ final class CustomerCoupon {
 					echo ' ' . esc_html__( 'The discount is applied when they open a reorder link from an open reminder. Creating it does not send anything.', 'almostout' );
 					?>
 				</p>
-				<button type="submit" class="button button-primary"><?php esc_html_e( 'Create coupon', 'almostout' ); ?></button>
+				<button type="submit" class="button button-primary ao-wide"><?php esc_html_e( 'Create coupon', 'almostout' ); ?></button>
 			</form>
 		</section>
 		<?php

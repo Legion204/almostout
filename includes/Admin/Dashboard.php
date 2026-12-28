@@ -106,11 +106,12 @@ final class Dashboard {
 	/**
 	 * Link to the figures behind the estimate.
 	 *
-	 * @param string $text Link text.
+	 * @param string $text    Link text.
+	 * @param string $classes Link classes, or empty.
 	 * @return string Escaped HTML.
 	 */
-	private static function savings_link( $text ) {
-		return '<a href="' . esc_url( admin_url( 'admin.php?page=' . SettingsPage::SLUG . '#almostout-savings' ) ) . '">' . esc_html( $text ) . '</a>';
+	private static function savings_link( $text, $classes = '' ) {
+		return '<a' . ( '' !== $classes ? ' class="' . esc_attr( $classes ) . '"' : '' ) . ' href="' . esc_url( admin_url( 'admin.php?page=' . SettingsPage::SLUG . '#almostout-savings' ) ) . '">' . esc_html( $text ) . '</a>';
 	}
 
 	/**
@@ -164,18 +165,26 @@ final class Dashboard {
 		$recent = self::data( '30' );
 		$data   = '30' === $period ? $recent : self::data( $period );
 
-		echo '<div class="wrap almostout">';
-		Header::render( __( 'AlmostOut', 'almostout' ) );
+		$health = self::health();
+		$first  = ! Checklist::has_refill_products() && ! ( new DueList() )->recent( 1 );
+
+		Header::open( '' ); // The heading is in the first card.
 		TestEmail::render_notice();
 		DuePage::print_flash();
-		Checklist::render();
+		if ( $first ) {
+			self::render_welcome();
+			Checklist::render();
+			self::render_warnings( $health['warnings'] );
+		} else {
+			self::render_warnings( $health['warnings'] );
+			self::render_hero( $health );
+			Checklist::render();
+		}
 		$this->render_key_figures( $recent );
 		echo '<div class="almostout-columns">';
 		RecentActivity::render();
-		echo '<div class="almostout-side">';
 		$this->render_quick_actions();
-		$this->render_health();
-		echo '</div></div>';
+		echo '</div>';
 		$this->render_results( $period, $data );
 		?>
 		<div class="almostout-tip">
@@ -190,7 +199,7 @@ final class Dashboard {
 			</p>
 		</div>
 		<?php
-		echo '</div>';
+		Header::close();
 	}
 
 	/**
@@ -202,23 +211,17 @@ final class Dashboard {
 		$last_30 = __( 'in the last 30 days', 'almostout' );
 		$cards   = array(
 			array(
-				'icon'  => 'groups',
-				'tone'  => 'accent',
 				'label' => __( 'Due soon', 'almostout' ),
 				'value' => esc_html( number_format_i18n( ( new DueList() )->due_soon_customers( self::DUE_SOON_DAYS ) ) ),
 				/* translators: %d: number of days */
 				'note'  => esc_html( sprintf( __( 'customers in the next %d days', 'almostout' ), self::DUE_SOON_DAYS ) ),
 			),
 			array(
-				'icon'  => 'email',
-				'tone'  => 'sky',
 				'label' => __( 'Reminders sent', 'almostout' ),
 				'value' => esc_html( number_format_i18n( $data['stats']['emails'] ) ),
 				'note'  => esc_html( $last_30 ),
 			),
 			array(
-				'icon'  => 'cart',
-				'tone'  => 'lavender',
 				'label' => __( 'Reminder-attributed orders', 'almostout' ),
 				'value' => esc_html( number_format_i18n( $data['stats']['orders'] ) ),
 				'note'  => esc_html( $last_30 ),
@@ -237,8 +240,6 @@ final class Dashboard {
 	 */
 	private static function savings_card( array $est, $period ) {
 		$card = array(
-			'icon'  => 'money-alt',
-			'tone'  => 'accent',
 			'label' => self::metric(),
 			'value' => '—',
 		);
@@ -261,98 +262,135 @@ final class Dashboard {
 	}
 
 	/**
-	 * Quick actions.
+	 * First card before anything is set up.
+	 */
+	private static function render_welcome() {
+		?>
+		<section class="almostout-box ao-hero">
+			<div class="ao-hero-text">
+				<h1><?php esc_html_e( 'Set up your first reminder', 'almostout' ); ?></h1>
+				<p><?php esc_html_e( 'Tell AlmostOut how long a product lasts. It works out when each customer runs out and emails them before that.', 'almostout' ); ?></p>
+				<a class="button button-primary ao-large" href="<?php echo esc_url( admin_url( 'edit.php?post_type=product' ) ); ?>"><?php esc_html_e( 'Set refill days', 'almostout' ); ?></a>
+			</div>
+			<div class="ao-hero-art"><?php Ui::jars(); ?></div>
+		</section>
+		<?php
+	}
+
+	/**
+	 * First card: who runs out soon, and whether reminders are going out.
+	 *
+	 * @param array{warnings:array[],status:string} $health Result of health().
+	 */
+	private static function render_hero( array $health ) {
+		$count = ( new DueList() )->due_soon_customers( self::DUE_SOON_DAYS );
+		$title = $count
+			/* translators: 1: number of customers, 2: number of days */
+			? sprintf( _n( '%1$s customer is likely to run out in the next %2$d days', '%1$s customers are likely to run out in the next %2$d days', $count, 'almostout' ), number_format_i18n( $count ), self::DUE_SOON_DAYS )
+			/* translators: %d: number of days */
+			: sprintf( __( 'No customers are likely to run out in the next %d days', 'almostout' ), self::DUE_SOON_DAYS );
+		?>
+		<section class="almostout-box ao-hero">
+			<div class="ao-hero-text">
+				<?php echo $health['warnings'] ? Ui::badge( __( 'Reminders need attention', 'almostout' ), 'warning' ) : Ui::badge( __( 'Automatic emails are on', 'almostout' ), 'success' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in badge(). ?>
+				<h1><?php echo esc_html( $title ); ?></h1>
+				<?php if ( '' !== $health['status'] ) : ?>
+					<p><?php echo esc_html( $health['status'] ); ?></p>
+				<?php endif; ?>
+				<a class="button button-primary ao-large" href="<?php echo esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ); ?>"><?php esc_html_e( 'View customers due for refill', 'almostout' ); ?></a>
+			</div>
+			<div class="ao-hero-art"><?php Ui::jars(); ?></div>
+		</section>
+		<?php
+	}
+
+	/**
+	 * Quick actions, and the facts about the setup.
 	 */
 	private function render_quick_actions() {
-		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- icon(), button() and scan_button() return escaped markup.
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- icon(), button(), scan_button() and documentation_link() return escaped markup.
 		?>
-		<section class="almostout-box almostout-actions">
-			<h2><?php echo Ui::icon( 'admin-tools' ); ?><?php esc_html_e( 'Quick actions', 'almostout' ); ?></h2>
-			<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ); ?>"><?php echo Ui::icon( 'groups' ); ?><?php esc_html_e( 'View customers due for refill', 'almostout' ); ?></a>
-			<?php echo TestEmail::button( 'button', 'email' ); ?>
-			<?php echo DuePage::scan_button( __( 'Scan past orders', 'almostout' ), 'button', 'update' ); ?>
+		<section class="almostout-box">
+			<h2><?php esc_html_e( 'Quick actions', 'almostout' ); ?></h2>
+			<div class="ao-tiles">
+				<a class="ao-tile" href="<?php echo esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ); ?>"><?php echo Ui::icon( 'users' ); ?><?php esc_html_e( 'View customers due for refill', 'almostout' ); ?></a>
+				<?php echo TestEmail::button( 'ao-tile', 'mail' ); ?>
+				<?php echo DuePage::scan_button( __( 'Scan past orders', 'almostout' ), 'ao-tile', 'sync' ); ?>
+				<?php echo Header::documentation_link( 'ao-tile' ); ?>
+			</div>
+			<?php if ( class_exists( 'WooCommerce' ) ) : ?>
+				<div class="ao-fact"><?php echo Ui::icon( 'check' ); ?><span><?php esc_html_e( 'WooCommerce connected', 'almostout' ); ?></span></div>
+			<?php endif; ?>
+			<?php Checklist::render_summary(); ?>
 		</section>
 		<?php
 		// phpcs:enable
 	}
 
 	/**
-	 * One line of the health card.
-	 *
-	 * @param string $tone   success|warning.
-	 * @param string $title  Title.
-	 * @param string $detail Escaped detail HTML.
-	 * @param string $action Escaped button HTML, or empty.
-	 */
-	private static function health_line( $tone, $title, $detail, $action = '' ) {
-		echo '<div class="almostout-health is-' . esc_attr( $tone ) . '">' . Ui::icon( Ui::BADGE_ICONS[ $tone ] ) . '<div><strong>' . esc_html( $title ) . '</strong><p class="almostout-muted">' . $detail . '</p>' . $action . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() is escaped, $detail and $action are escaped by the caller.
-	}
-
-	/**
 	 * Whether reminders are going out, and what needs attention.
+	 *
+	 * @return array{warnings:array<int,array{0:string,1:string,2:string}>,status:string} Warnings (title, escaped detail HTML, escaped button HTML) and, while automatic emails are on, what happens next.
 	 */
-	private function render_health() {
-		$list    = new DueList();
-		$missing = $list->query(
+	private static function health() {
+		$list     = new DueList();
+		$warnings = array();
+		$status   = '';
+		$missing  = $list->query(
 			array(
 				'view'     => 'missing_job',
 				'per_page' => 1,
 			)
 		)['total'];
-		echo '<section class="almostout-box"><h2>' . Ui::icon( 'shield' ) . esc_html__( 'Reminder health', 'almostout' ) . '</h2>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() is escaped.
 
 		if ( ! Scheduler::is_ready() ) {
-			self::health_line(
-				'warning',
+			$warnings[] = array(
 				__( 'Background jobs are not available', 'almostout' ),
-				esc_html__( 'Action Scheduler, the part of WooCommerce that sends planned emails, is not running. Planned emails wait until it is.', 'almostout' )
+				esc_html__( 'Action Scheduler, the part of WooCommerce that sends planned emails, is not running. Planned emails wait until it is.', 'almostout' ),
+				'',
 			);
 		} elseif ( ! Checklist::reminder_email_enabled() ) {
-			self::health_line(
-				'warning',
+			$warnings[] = array(
 				__( 'The reminder email is turned off', 'almostout' ),
-				'<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=email&section=almostout_reminder_email' ) ) . '">' . esc_html__( 'Open email settings', 'almostout' ) . '</a>'
+				esc_html__( 'No reminders go out while it is off.', 'almostout' ),
+				self::link_button( admin_url( 'admin.php?page=wc-settings&tab=email&section=almostout_reminder_email' ), __( 'Open email settings', 'almostout' ) ),
 			);
 		} elseif ( ! Settings::get( 'auto_send' ) ) {
-			self::health_line(
-				'warning',
+			$warnings[] = array(
 				__( 'Automatic emails are off', 'almostout' ),
-				esc_html__( 'Send reminders yourself from the Due for refill page.', 'almostout' )
+				esc_html__( 'Send reminders yourself from the Due for refill page.', 'almostout' ),
+				self::link_button( admin_url( 'admin.php?page=' . SettingsPage::SLUG ), __( 'Open settings', 'almostout' ) ),
 			);
 		} else {
 			$next = $list->next_reminder_at();
-			if ( ! $missing && $next && strtotime( $next . ' UTC' ) < time() - HOUR_IN_SECONDS ) {
-				self::health_line(
-					'warning',
+			$late = $next && strtotime( $next . ' UTC' ) < time() - HOUR_IN_SECONDS;
+			if ( $late && ! $missing ) {
+				$warnings[] = array(
 					__( 'Planned emails are running late', 'almostout' ),
 					/* translators: %s: date */
-					esc_html( sprintf( __( 'One was planned for %s. WordPress sends them in the background when your site gets visits.', 'almostout' ), Ui::date( $next ) ) )
+					esc_html( sprintf( __( 'One was planned for %s. WordPress sends them in the background when your site gets visits.', 'almostout' ), Ui::date( $next ) ) ),
+					'',
+				);
+			} elseif ( $late ) {
+				$status = __( 'Some planned emails need your attention.', 'almostout' );
+			} elseif ( $next ) {
+				$status = sprintf(
+					/* translators: 1: date, 2: time */
+					__( 'Next reminder: %1$s at %2$s', 'almostout' ),
+					Ui::date( $next ),
+					wp_date( get_option( 'time_format' ), strtotime( $next . ' UTC' ) )
 				);
 			} else {
-				self::health_line(
-					'success',
-					__( 'Automatic emails are on', 'almostout' ),
-					esc_html(
-						$next && strtotime( $next . ' UTC' ) > time() - HOUR_IN_SECONDS
-						? sprintf(
-							/* translators: 1: date, 2: time */
-							__( 'Next reminder: %1$s at %2$s', 'almostout' ),
-							Ui::date( $next ),
-							wp_date( get_option( 'time_format' ), strtotime( $next . ' UTC' ) )
-						)
-						: ( $next ? __( 'Some planned emails need your attention.', 'almostout' ) : __( 'No reminders are scheduled right now.', 'almostout' ) )
-					)
-				);
+				$status = __( 'No reminders are scheduled right now.', 'almostout' );
 			}
 		}
 
 		if ( $missing ) {
-			self::health_line(
-				'warning',
+			$warnings[] = array(
 				/* translators: %s: number of reminders */
 				sprintf( _n( '%s reminder is scheduled but has no background job', '%s reminders are scheduled but have no background job', $missing, 'almostout' ), number_format_i18n( $missing ) ),
 				esc_html__( 'The planned emails will not be sent until they are scheduled again.', 'almostout' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG . '&view=missing_job' ) ) . '">' . esc_html__( 'See which ones', 'almostout' ) . '</a>',
-				JobRecovery::button()
+				JobRecovery::button(),
 			);
 		}
 
@@ -363,14 +401,56 @@ final class Dashboard {
 			)
 		)['total'];
 		if ( $review ) {
-			self::health_line(
-				'warning',
+			$warnings[] = array(
 				/* translators: %s: number of reminders */
 				sprintf( _n( '%s reminder needs review', '%s reminders need review', $review, 'almostout' ), number_format_i18n( $review ) ),
-				'<a href="' . esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG . '&view=needs_review' ) ) . '">' . esc_html__( 'Review now', 'almostout' ) . '</a>'
+				esc_html__( 'Sending was interrupted. Say whether the email arrived.', 'almostout' ),
+				self::link_button( admin_url( 'admin.php?page=' . DuePage::SLUG . '&view=needs_review' ), __( 'Review now', 'almostout' ) ),
 			);
 		}
-		echo '</section>';
+
+		return array(
+			'warnings' => $warnings,
+			'status'   => $status,
+		);
+	}
+
+	/**
+	 * A link that looks like a small button.
+	 *
+	 * @param string $url  URL.
+	 * @param string $text Text.
+	 * @return string Escaped HTML.
+	 */
+	private static function link_button( $url, $text ) {
+		return '<a class="button button-small almostout-button-accent" href="' . esc_url( $url ) . '">' . esc_html( $text ) . '</a>';
+	}
+
+	/**
+	 * The card with what needs attention; nothing when all is well.
+	 *
+	 * @param array[] $warnings Warnings from health().
+	 */
+	private static function render_warnings( array $warnings ) {
+		if ( ! $warnings ) {
+			return;
+		}
+		?>
+		<section class="almostout-box ao-steps-card ao-warn">
+			<h2><?php echo Ui::icon( 'alert' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Reminders that need attention', 'almostout' ); ?></h2>
+			<ul class="ao-steps">
+				<?php foreach ( $warnings as $warning ) : ?>
+					<li class="almostout-health is-warning">
+						<div>
+							<h3><?php echo esc_html( $warning[0] ); ?></h3>
+							<p class="almostout-muted"><?php echo $warning[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in health(). ?></p>
+						</div>
+						<?php echo $warning[2]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in health(). ?>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+		</section>
+		<?php
 	}
 
 	/**
@@ -382,15 +462,13 @@ final class Dashboard {
 	private function render_results( $period, array $data ) {
 		$links = array();
 		foreach ( self::period_labels() as $key => $label ) {
-			$links[] = (string) $key === $period
-				? '<strong aria-current="true">' . esc_html( $label ) . '</strong>'
-				: '<a href="' . esc_url( admin_url( 'admin.php?page=' . Menu::SLUG . '&period=' . $key . '#almostout-results' ) ) . '">' . esc_html( $label ) . '</a>';
+			$links[] = '<a href="' . esc_url( admin_url( 'admin.php?page=' . Menu::SLUG . '&period=' . $key . '#almostout-results' ) ) . '"' . ( (string) $key === $period ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a>';
 		}
 		?>
 		<section class="almostout-box" id="almostout-results">
-			<div class="almostout-box-head">
-				<h2><?php echo Ui::icon( 'chart-bar' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Results and savings estimate', 'almostout' ); ?></h2>
-				<p class="almostout-periods"><?php echo implode( ' | ', $links ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each link escaped above. ?></p>
+			<div class="almostout-toolbar">
+				<h2><?php esc_html_e( 'Results and savings estimate', 'almostout' ); ?></h2>
+				<nav class="ao-tabs" aria-label="<?php esc_attr_e( 'Period', 'almostout' ); ?>"><?php echo implode( '', $links ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each link escaped above. ?></nav>
 			</div>
 			<div class="almostout-results">
 				<?php $this->render_activity( $data['stats'] ); ?>
@@ -419,15 +497,14 @@ final class Dashboard {
 		if ( null !== $amount && $est['orders'] ) {
 			echo '<p class="almostout-estimate-value' . esc_attr( $tone ) . '">' . self::money( $amount ) . self::estimate_tag() . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Both return escaped HTML.
 		}
-		echo '<p class="almostout-muted">' . esc_html__( 'Estimated advertising acquisition costs avoided through AlmostOut reminders, after accounting for estimated organic reorders, coupon discounts, and messaging costs.', 'almostout' ) . ' ' . esc_html__( 'This is an estimate, not guaranteed savings.', 'almostout' ) . '</p>';
-
 		if ( Savings::STATUS_SETUP === $est['status'] ) {
 			$text = in_array( 'ad_cost', $est['missing'], true )
 				? __( 'To see an estimate, set your average customer acquisition cost and organic reorder rate. AlmostOut never guesses these numbers for you.', 'almostout' )
 				: __( 'To see an estimate, set your organic reorder rate. AlmostOut never guesses this number for you.', 'almostout' );
-			echo '<p>' . esc_html( $text ) . ' ' . self::savings_link( __( 'Open settings', 'almostout' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- savings_link() is escaped.
+			self::callout( $text );
+			echo '<p>' . self::savings_link( __( 'Open settings', 'almostout' ), 'button button-primary' ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- savings_link() is escaped.
 		} elseif ( $partial ) {
-			echo '<p>' . esc_html__( 'Messaging costs are unavailable: messages were sent in this period, but their cost is not set. Enter it, or 0 if sending is free, to see your net savings.', 'almostout' ) . ' ' . self::savings_link( __( 'Open settings', 'almostout' ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- savings_link() is escaped.
+			self::callout( __( 'Messaging costs are unavailable: messages were sent in this period, but their cost is not set. Enter it, or 0 if sending is free, to see your net savings.', 'almostout' ), self::savings_link( __( 'Open settings', 'almostout' ) ) );
 		} elseif ( Savings::STATUS_EMPTY === $est['status'] ) {
 			echo '<p>' . esc_html__( 'No reminder-attributed orders in this period, so there is nothing to estimate yet.', 'almostout' ) . '</p>';
 			if ( $est['message_costs'] > 0 ) {
@@ -441,11 +518,22 @@ final class Dashboard {
 		if ( Savings::STATUS_EMPTY !== $est['status'] ) {
 			$this->render_breakdown( $est, $label, $amount, $tone );
 		}
+		echo '<p class="almostout-muted">' . esc_html__( 'Estimated advertising acquisition costs avoided through AlmostOut reminders, after accounting for estimated organic reorders, coupon discounts, and messaging costs.', 'almostout' ) . ' ' . esc_html__( 'This is an estimate, not guaranteed savings.', 'almostout' ) . '</p>';
 		$this->render_method( $data['stats'] );
 	}
 
 	/**
-	 * The parts of the estimate, in the order of the formula.
+	 * A message about the estimate. Not a WordPress notice, because those are moved to the top of the page.
+	 *
+	 * @param string $text Text.
+	 * @param string $link Escaped link HTML, or empty.
+	 */
+	private static function callout( $text, $link = '' ) {
+		echo '<div class="ao-callout">' . Ui::icon( 'info' ) . '<p>' . esc_html( $text ) . ' ' . $link . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() is escaped, $link by the caller.
+	}
+
+	/**
+	 * The parts of the estimate: the amounts with bars, and the orders behind them folded up.
 	 *
 	 * @param array      $est    Result of Savings::calculate().
 	 * @param string     $label  Name of the last line.
@@ -456,7 +544,7 @@ final class Dashboard {
 		$cac     = Settings::get( 'ad_cost' );
 		$rate    = Settings::get( 'return_anyway_pct' );
 		$not_set = esc_html__( 'Not set', 'almostout' );
-		$rows    = array(
+		$orders  = array(
 			array( __( 'Reminder-attributed orders', 'almostout' ), esc_html( self::orders( $est['orders'] ) ) ),
 			array(
 				/* translators: %s: percentage */
@@ -465,18 +553,61 @@ final class Dashboard {
 			),
 			array( __( 'Estimated incremental orders', 'almostout' ), null === $rate ? '—' : esc_html( self::orders( $est['incremental_orders'] ) ) ),
 			array( __( 'Average customer acquisition cost', 'almostout' ), null === $cac ? $not_set : self::money( $cac ) ),
-			array( __( 'Estimated acquisition cost avoided', 'almostout' ), null === $est['ad_value'] ? '—' : self::money( $est['ad_value'] ) ),
-			array( __( 'Redeemed coupon discounts', 'almostout' ), self::money( 0 - $est['discounts'] ) ),
-			array( __( 'Messaging costs', 'almostout' ), null === $est['message_costs'] ? esc_html__( 'Unavailable', 'almostout' ) : self::money( 0 - $est['message_costs'] ) ),
 		);
+
+		// Each bar runs from one running total to the next, so the last one ends where the others leave off.
+		$value = (float) $est['ad_value'];
+		$after = $value - $est['discounts'];
+		$net   = $after - (float) $est['message_costs'];
+		$scale = null === $est['ad_value'] ? null : array( min( 0, $net ), max( $value, 0 ) );
+		$costs = array(
+			array( __( 'Estimated acquisition cost avoided', 'almostout' ), null === $est['ad_value'] ? '—' : self::money( $est['ad_value'] ), self::bar( 0, $value, $scale, 'is-gain' ) ),
+			array( __( 'Redeemed coupon discounts', 'almostout' ), self::money( 0 - $est['discounts'] ), self::bar( $after, $value, $scale, 'is-cost' ) ),
+			array( __( 'Messaging costs', 'almostout' ), null === $est['message_costs'] ? esc_html__( 'Unavailable', 'almostout' ) : self::money( 0 - $est['message_costs'] ), self::bar( $net, $after, $scale, 'is-cost' ) ),
+			array( $label, null === $amount ? '—' : self::money( $amount ), self::bar( 0, $net, $scale, $net < 0 ? 'is-cost' : 'is-net' ), 'almostout-total' . $tone ),
+		);
+		self::render_figures( __( 'How the estimate is calculated', 'almostout' ), $costs, 'ao-bars' );
+		echo '<details class="almostout-method"><summary>' . esc_html__( 'Show the orders behind it', 'almostout' ) . '</summary>';
+		self::render_figures( __( 'Reminder-attributed orders', 'almostout' ), $orders );
+		echo '</details>';
+	}
+
+	/**
+	 * A bar between two amounts. The amount is printed beside it, so screen readers skip the bar.
+	 *
+	 * @param float      $from  Start.
+	 * @param float      $to    End.
+	 * @param array|null $scale Lowest and highest amount, or null when there is nothing to draw.
+	 * @param string     $tone  is-gain|is-cost|is-net.
+	 * @return string Escaped HTML.
+	 */
+	private static function bar( $from, $to, $scale, $tone ) {
+		$range = $scale ? $scale[1] - $scale[0] : 0;
+		if ( $range <= 0 ) {
+			return '';
+		}
+		$start = 100 * ( min( $from, $to ) - $scale[0] ) / $range;
+		$width = 100 * abs( $to - $from ) / $range;
+		$fill  = $width > 0 ? sprintf( '<i class="%1$s" style="inset-inline-start:%2$s%%;width:%3$s%%"></i>', esc_attr( $tone ), esc_attr( number_format( $start, 1, '.', '' ) ), esc_attr( number_format( $width, 1, '.', '' ) ) ) : '';
+		return '<td class="ao-bar" aria-hidden="true">' . $fill . '</td>';
+	}
+
+	/**
+	 * Lines with a name and a figure.
+	 *
+	 * @param string  $caption Caption for screen readers.
+	 * @param array[] $rows    Each: name, escaped figure, optional escaped bar cell, optional class.
+	 * @param string  $classes Extra table classes.
+	 */
+	private static function render_figures( $caption, array $rows, $classes = '' ) {
+		// The roles keep it a table for screen readers although the rows are laid out as a grid.
 		?>
-		<table class="almostout-table almostout-breakdown">
-			<caption class="screen-reader-text"><?php esc_html_e( 'How the estimate is calculated', 'almostout' ); ?></caption>
-			<tbody>
+		<table class="<?php echo esc_attr( trim( 'ao-figures ' . $classes ) ); ?>" role="table">
+			<caption class="screen-reader-text"><?php echo esc_html( $caption ); ?></caption>
+			<tbody role="rowgroup">
 				<?php foreach ( $rows as $row ) : ?>
-					<tr><th scope="row"><?php echo esc_html( $row[0] ); ?></th><td><?php echo $row[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></td></tr>
+					<tr role="row" class="<?php echo esc_attr( isset( $row[3] ) ? $row[3] : '' ); ?>"><th scope="row" role="rowheader"><?php echo esc_html( $row[0] ); ?></th><td role="cell"><?php echo $row[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller. ?></td><?php echo isset( $row[2] ) ? $row[2] : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in bar(). ?></tr>
 				<?php endforeach; ?>
-				<tr class="almostout-total<?php echo esc_attr( $tone ); ?>"><th scope="row"><?php echo esc_html( $label ); ?></th><td><?php echo null === $amount ? '—' : self::money( $amount ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- money() is escaped. ?></td></tr>
 			</tbody>
 		</table>
 		<?php
@@ -533,14 +664,7 @@ final class Dashboard {
 		);
 		?>
 		<div>
-		<table class="almostout-table almostout-breakdown">
-			<caption class="screen-reader-text"><?php esc_html_e( 'Activity', 'almostout' ); ?></caption>
-			<tbody>
-				<?php foreach ( $rows as $row ) : ?>
-					<tr><th scope="row"><?php echo esc_html( $row[0] ); ?></th><td><?php echo $row[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?></td></tr>
-				<?php endforeach; ?>
-			</tbody>
-		</table>
+		<?php self::render_figures( __( 'Activity', 'almostout' ), $rows ); ?>
 		<p class="almostout-muted">
 			<?php
 			esc_html_e( 'WhatsApp messages are counted when you open them; AlmostOut cannot see whether you sent them.', 'almostout' );
