@@ -1,5 +1,5 @@
 === AlmostOut – Reorder Reminders for WooCommerce ===
-Contributors: almostout
+Contributors: riyad204
 Tags: woocommerce, reorder, reminders, repeat customers, replenishment
 Requires at least: 6.5
 Tested up to: 7.2
