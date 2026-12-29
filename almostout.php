@@ -7,7 +7,8 @@
  * Requires at least:    6.5
  * Requires PHP:         7.4
  * Requires Plugins:     woocommerce
- * Author:               AlmostOut
+ * Author:               Riyadul Islam
+ * Author URI:           https://profiles.wordpress.org/riyad204/
  * License:              GPL-2.0-or-later
  * License URI:          https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:          almostout
