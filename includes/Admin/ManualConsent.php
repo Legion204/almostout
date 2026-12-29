@@ -120,49 +120,134 @@ final class ManualConsent {
 		$from_customer = $contact && isset( $_GET['from'] ) && CustomerPage::ACTION === $_GET['from']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing.
 		$back          = $from_customer ? CustomerPage::url( (int) $contact->id ) : admin_url( 'admin.php?page=' . DuePage::SLUG );
 		$back_label    = $from_customer ? __( 'Back to customer', 'almostout' ) : __( 'Back to Due for refill', 'almostout' );
-		Header::open( __( 'Record consent', 'almostout' ) );
-		echo '<p><a href="' . esc_url( $back ) . '">&larr; ' . esc_html( $back_label ) . '</a></p>';
+		$refused       = self::take_refused( (int) $contact_id );
+		Header::open( __( 'Record consent', 'almostout' ), null, null, '', '', '<a href="' . esc_url( $back ) . '">' . Ui::icon( 'left' ) . esc_html( $back_label ) . '</a>' );
+		DuePage::print_flash();
 		if ( ! $contact ) {
 			echo Ui::notice( 'error', __( 'Customer not found.', 'almostout' ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
 			Header::close();
 			return;
 		}
-		$name = trim( $contact->first_name . ' ' . $contact->last_name );
+		$name  = trim( $contact->first_name . ' ' . $contact->last_name );
+		$today = wp_date( 'Y-m-d' );
+		$rows  = array(
+			__( 'Email', 'almostout' )          => ContactStatus::has_email( $contact ) ? $contact->email : __( 'No email', 'almostout' ),
+			__( 'Phone', 'almostout' )          => $contact->phone ? $contact->phone : '—',
+			__( 'Current status', 'almostout' ) => DueTable::consent_text( $contact ),
+		);
 		?>
-		<p class="description"><?php esc_html_e( 'Only record consent if this customer told you they want refill reminders, for example by phone, in person or in a message. Reminders that are already due are never emailed because of this; future reminders will be.', 'almostout' ); ?></p>
-		<div class="almostout-box">
-		<table class="form-table" role="presentation">
-			<tr><th scope="row"><?php esc_html_e( 'Customer', 'almostout' ); ?></th><td><?php echo esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ); ?></td></tr>
-			<tr><th scope="row"><?php esc_html_e( 'Email', 'almostout' ); ?></th><td><?php echo esc_html( ContactStatus::has_email( $contact ) ? $contact->email : __( 'No email', 'almostout' ) ); ?></td></tr>
-			<tr><th scope="row"><?php esc_html_e( 'Phone', 'almostout' ); ?></th><td><?php echo esc_html( $contact->phone ? $contact->phone : '—' ); ?></td></tr>
-			<tr><th scope="row"><?php esc_html_e( 'Current status', 'almostout' ); ?></th><td><?php echo esc_html( DueTable::consent_text( $contact ) ); ?></td></tr>
-		</table>
+		<div class="almostout-columns">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="almostout-box ao-consent">
+				<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
+				<input type="hidden" name="contact" value="<?php echo (int) $contact->id; ?>">
+				<?php if ( $from_customer ) : ?>
+					<input type="hidden" name="from" value="<?php echo esc_attr( CustomerPage::ACTION ); ?>">
+				<?php endif; ?>
+				<?php wp_nonce_field( self::ACTION . '_' . (int) $contact->id ); ?>
+				<div class="almostout-field">
+					<label for="almostout-consent-date"><?php esc_html_e( 'Date the customer agreed', 'almostout' ); ?></label>
+					<input type="date" id="almostout-consent-date" name="consent_date" required max="<?php echo esc_attr( $today ); ?>" value="<?php echo esc_attr( $refused ? $refused['date'] : $today ); ?>"<?php self::invalid( $refused, 'date' ); ?>>
+					<?php self::field_error( $refused, 'date' ); ?>
+				</div>
+				<div class="almostout-field">
+					<label for="almostout-consent-note"><?php esc_html_e( 'How they agreed', 'almostout' ); ?></label>
+					<textarea id="almostout-consent-note" name="consent_note" rows="3" maxlength="500" required placeholder="<?php esc_attr_e( 'For example: Agreed by phone when I called about their order.', 'almostout' ); ?>"<?php self::invalid( $refused, 'note' ); ?>><?php echo esc_textarea( $refused ? $refused['note'] : '' ); ?></textarea>
+					<?php self::field_error( $refused, 'note' ); ?>
+				</div>
+				<div>
+					<label class="ao-option"><input type="checkbox" name="consent_confirm" value="1" required<?php self::invalid( $refused, 'confirm' ); ?>> <span><?php esc_html_e( 'This customer agreed to receive refill reminders.', 'almostout' ); ?></span></label>
+					<?php self::field_error( $refused, 'confirm' ); ?>
+				</div>
+				<div class="almostout-consent-buttons">
+					<button type="submit" class="button button-primary"><?php esc_html_e( 'Record consent', 'almostout' ); ?></button>
+					<a class="button" href="<?php echo esc_url( $back ); ?>"><?php esc_html_e( 'Cancel', 'almostout' ); ?></a>
+				</div>
+			</form>
+			<div>
+				<section class="almostout-box">
+					<h2><?php echo esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ); ?></h2>
+					<dl class="almostout-details">
+						<?php foreach ( $rows as $label => $value ) : ?>
+							<div><dt><?php echo esc_html( $label ); ?></dt><dd><?php echo esc_html( $value ); ?></dd></div>
+						<?php endforeach; ?>
+					</dl>
+				</section>
+				<div class="almostout-tip"><?php echo Ui::icon( 'info' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><p><?php esc_html_e( 'Only record consent if this customer told you they want refill reminders, for example by phone, in person or in a message. Reminders that are already due are never emailed because of this; future reminders will be.', 'almostout' ); ?></p></div>
+			</div>
 		</div>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="almostout-box">
-			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
-			<input type="hidden" name="contact" value="<?php echo (int) $contact->id; ?>">
-			<?php if ( $from_customer ) : ?>
-				<input type="hidden" name="from" value="<?php echo esc_attr( CustomerPage::ACTION ); ?>">
-			<?php endif; ?>
-			<?php wp_nonce_field( self::ACTION . '_' . (int) $contact->id ); ?>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row"><label for="almostout-consent-date"><?php esc_html_e( 'Date the customer agreed', 'almostout' ); ?></label></th>
-					<td><input type="date" id="almostout-consent-date" name="consent_date" required max="<?php echo esc_attr( wp_date( 'Y-m-d' ) ); ?>" value="<?php echo esc_attr( wp_date( 'Y-m-d' ) ); ?>"></td>
-				</tr>
-				<tr>
-					<th scope="row"><label for="almostout-consent-note"><?php esc_html_e( 'How they agreed', 'almostout' ); ?></label></th>
-					<td><textarea id="almostout-consent-note" name="consent_note" rows="3" class="large-text" maxlength="500" required placeholder="<?php esc_attr_e( 'For example: Agreed by phone when I called about their order.', 'almostout' ); ?>"></textarea></td>
-				</tr>
-				<tr>
-					<th scope="row"><?php esc_html_e( 'Confirmation', 'almostout' ); ?></th>
-					<td><label><input type="checkbox" name="consent_confirm" value="1" required> <?php esc_html_e( 'This customer agreed to receive refill reminders.', 'almostout' ); ?></label></td>
-				</tr>
-			</table>
-			<?php submit_button( __( 'Record consent', 'almostout' ) ); ?>
-		</form>
 		<?php
 		Header::close();
+	}
+
+	/**
+	 * Keep a refused form for a minute, so the page can show it again with the field marked.
+	 *
+	 * @param int       $contact_id Contact ID.
+	 * @param \WP_Error $error      Error from record().
+	 * @param string    $date       Date entered.
+	 * @param string    $note       Note entered.
+	 */
+	private static function keep_refused( $contact_id, \WP_Error $error, $date, $note ) {
+		$fields = array(
+			'almostout_date'         => 'date',
+			'almostout_unsubscribed' => 'date',
+			'almostout_note'         => 'note',
+			'almostout_confirm'      => 'confirm',
+		);
+		$code   = $error->get_error_code();
+		$field  = isset( $fields[ $code ] ) ? $fields[ $code ] : '';
+		set_transient(
+			'almostout_consent_' . get_current_user_id(),
+			array(
+				'contact' => (int) $contact_id,
+				'field'   => $field,
+				'message' => $error->get_error_message(),
+				'date'    => $date,
+				'note'    => $note,
+			),
+			MINUTE_IN_SECONDS
+		);
+		DuePage::flash( 'error', '' !== $field ? __( 'Consent was not recorded. Correct the marked field and try again.', 'almostout' ) : $error->get_error_message() );
+	}
+
+	/**
+	 * Read and forget the refused form of this customer.
+	 *
+	 * @param int $contact_id Contact ID.
+	 * @return array|null
+	 */
+	private static function take_refused( $contact_id ) {
+		$key     = 'almostout_consent_' . get_current_user_id();
+		$refused = get_transient( $key );
+		if ( ! is_array( $refused ) ) {
+			return null;
+		}
+		delete_transient( $key );
+		return $contact_id === $refused['contact'] ? $refused : null;
+	}
+
+	/**
+	 * Print the attributes that mark a refused field.
+	 *
+	 * @param array|null $refused Refused form.
+	 * @param string     $field   Field: date, note or confirm.
+	 */
+	private static function invalid( $refused, $field ) {
+		if ( $refused && $field === $refused['field'] ) {
+			echo ' aria-invalid="true" aria-describedby="almostout-consent-error"';
+		}
+	}
+
+	/**
+	 * Print why a field was refused.
+	 *
+	 * @param array|null $refused Refused form.
+	 * @param string     $field   Field: date, note or confirm.
+	 */
+	private static function field_error( $refused, $field ) {
+		if ( $refused && $field === $refused['field'] ) {
+			echo '<p class="ao-field-error" id="almostout-consent-error">' . Ui::icon( 'alert' ) . '<span>' . esc_html( $refused['message'] ) . '</span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon().
+		}
 	}
 
 	/**
@@ -227,16 +312,12 @@ final class ManualConsent {
 		check_admin_referer( self::ACTION . '_' . $contact_id );
 		$from_customer = isset( $_POST['from'] ) && CustomerPage::ACTION === $_POST['from'];
 
-		$result = self::record(
-			$contact_id,
-			isset( $_POST['consent_date'] ) ? sanitize_text_field( wp_unslash( $_POST['consent_date'] ) ) : '',
-			isset( $_POST['consent_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['consent_note'] ) ) : '',
-			! empty( $_POST['consent_confirm'] ),
-			get_current_user_id()
-		);
+		$date   = isset( $_POST['consent_date'] ) ? sanitize_text_field( wp_unslash( $_POST['consent_date'] ) ) : '';
+		$note   = isset( $_POST['consent_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['consent_note'] ) ) : '';
+		$result = self::record( $contact_id, $date, $note, ! empty( $_POST['consent_confirm'] ), get_current_user_id() );
 
 		if ( is_wp_error( $result ) ) {
-			DuePage::flash( 'error', $result->get_error_message() );
+			self::keep_refused( $contact_id, $result, $date, $note );
 			wp_safe_redirect( self::form_url( $contact_id, $from_customer ) );
 			exit;
 		}

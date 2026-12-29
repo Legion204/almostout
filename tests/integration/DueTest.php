@@ -373,6 +373,46 @@ class DueTest extends TestCase {
 		$_REQUEST = array();
 	}
 
+	public function test_a_refused_consent_form_comes_back_filled_in_with_the_field_marked() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$contact = ( new Contacts() )->resolve( array( 'email' => 'refused@example.com', 'first_name' => 'Mina' ) );
+		$_POST   = array(
+			'contact'         => (string) $contact,
+			'consent_date'    => '2026-01-01',
+			'consent_note'    => 'Agreed "by phone"',
+			'_wpnonce'        => wp_create_nonce( ManualConsent::ACTION . '_' . $contact ),
+		);
+		$_REQUEST = $_POST;
+		$stop     = static function () {
+			throw new \RuntimeException( 'redirect' );
+		};
+		add_filter( 'wp_redirect', $stop );
+		try {
+			( new ManualConsent() )->handle_request();
+			$this->fail( 'No redirect.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'redirect', $e->getMessage() );
+		} finally {
+			remove_filter( 'wp_redirect', $stop );
+			$_POST    = array();
+			$_REQUEST = array();
+		}
+		$this->assertSame( 'none', ( new Contacts() )->find( $contact )->consent_status );
+
+		$render = static function () use ( $contact ) {
+			ob_start();
+			ManualConsent::render( $contact );
+			return ob_get_clean();
+		};
+		$html = $render();
+		$this->assertStringContainsString( 'value="2026-01-01"', $html );
+		$this->assertStringContainsString( 'Agreed &quot;by phone&quot;</textarea>', $html );
+		$this->assertMatchesRegularExpression( '/name="consent_confirm"[^>]* aria-invalid="true" aria-describedby="almostout-consent-error"/', $html );
+		$this->assertSame( 1, substr_count( $html, 'aria-invalid' ) );
+		$this->assertStringContainsString( 'Please confirm that the customer agreed', $html );
+		$this->assertStringNotContainsString( 'aria-invalid', $render(), 'Shown once.' );
+	}
+
 	/**
 	 * Handlers under test.
 	 *

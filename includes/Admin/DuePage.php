@@ -75,7 +75,6 @@ final class DuePage {
 		// phpcs:enable
 
 		if ( 'consent' === $action && $contact ) {
-			self::print_flash();
 			ManualConsent::render( $contact );
 			return;
 		}

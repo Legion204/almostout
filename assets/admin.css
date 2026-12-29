@@ -99,7 +99,6 @@
 /* Cards */
 .almostout-wrap .almostout-box { box-sizing: border-box; margin: 0 0 20px; padding: 20px; border: 1px solid var(--ao-line); border-radius: var(--ao-radius-lg); background: var(--ao-surface); }
 .almostout-wrap .almostout-box h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 0; color: var(--ao-ink); font-size: 16px; line-height: 22px; font-weight: 600; }
-.almostout-wrap .almostout-box .form-table { margin-top: 0; }
 .almostout-wrap .almostout-box-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
 .almostout-wrap .almostout-box-head h2 { margin: 0; }
 .almostout-wrap .almostout-box-head a { color: var(--ao-link); font-size: 13px; line-height: 18px; font-weight: 600; text-decoration: none; }
@@ -276,6 +275,16 @@
 .almostout-wrap .almostout-field input { min-height: 36px; margin: 0; border-color: var(--ao-input-border); border-radius: var(--ao-radius); font-size: 13px; }
 .almostout-wrap .almostout-consent-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
 
+/* Record consent */
+.almostout-wrap .ao-consent { display: grid; gap: 16px; }
+.almostout-wrap .ao-consent input[type="date"] { width: 200px; max-width: 100%; }
+.almostout-wrap .ao-consent textarea { box-sizing: border-box; width: 100%; margin: 0; padding: 7px 12px; border-color: var(--ao-input-border); border-radius: var(--ao-radius); color: var(--ao-ink); font-size: 14px; line-height: 20px; }
+.almostout-wrap .ao-consent :is(input, textarea)[aria-invalid] { border-color: var(--ao-error); }
+.almostout-wrap .ao-consent .ao-option:has([aria-invalid]) { border-color: var(--ao-error); }
+.almostout-wrap .ao-field-error { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 0; color: var(--ao-error-text); font-size: 13px; line-height: 18px; }
+.almostout-wrap .ao-field-error .ao-i { width: 16px; height: 16px; margin-top: 1px; }
+.almostout-wrap .almostout-columns .almostout-tip { align-items: flex-start; margin-bottom: 20px; padding: 12px 16px; }
+
 /* Customer */
 .almostout-wrap .ao-rows { container: ao-rows / inline-size; }
 .almostout-wrap .ao-back { margin: 0 0 12px; }
@@ -290,6 +299,8 @@
 .almostout-wrap .almostout-details > div:first-child { padding-top: 0; border-top: 0; }
 .almostout-wrap .almostout-details dt { flex: none; max-width: 45%; color: var(--ao-muted); font-weight: 400; }
 .almostout-wrap .almostout-details dd { min-width: 0; margin: 0; color: var(--ao-ink); font-weight: 500; text-align: end; overflow-wrap: anywhere; }
+.almostout-wrap .almostout-details:last-child { margin-bottom: 0; }
+.almostout-wrap .almostout-details:last-child > div:last-child { padding-bottom: 0; }
 .almostout-wrap .almostout-coupons { margin: 0 0 16px; padding: 0; list-style: none; }
 .almostout-wrap .almostout-coupons li { margin: 0; padding: 9px 0; border-bottom: 1px solid var(--ao-line); }
 .almostout-wrap .almostout-coupons li:first-child { padding-top: 0; }
@@ -373,23 +384,14 @@
 .almostout-wrap .almostout-danger .ao-option { border-color: #b83a4a; }
 .almostout-wrap .almostout-danger .ao-option:has(:checked) { background: var(--ao-error-bg); }
 
-/* Refill days field on the WooCommerce product screen. The ID is needed to win over WooCommerce's own field styles. */
-.almostout-wrap .almostout-refill { margin: 12px; padding: 16px; border: 1px solid var(--ao-tint-border); border-radius: var(--ao-radius-lg); background: var(--ao-tint); }
-.almostout-wrap .almostout-refill .almostout-refill-title { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 0; color: var(--ao-primary); font-size: 13px; line-height: 20px; font-weight: 600; }
-#woocommerce-product-data .almostout-refill .form-field { display: grid; grid-template-columns: minmax(0, 1fr) 112px minmax(0, 2fr); gap: 0 8px; align-items: center; margin: 0; padding: 0 !important; /* WooCommerce sets it with !important too. */ }
-#woocommerce-product-data .almostout-refill .form-field::before,
-#woocommerce-product-data .almostout-refill .form-field::after { content: none; }
-#woocommerce-product-data .almostout-refill .form-field label { float: none; width: auto; margin: 0; text-align: left; color: var(--ao-ink); font-size: 13px; line-height: 18px; font-weight: 600; }
-#woocommerce-product-data .almostout-refill .form-field input { float: none; box-sizing: border-box; width: 100%; margin: 0; text-align: left; }
-#woocommerce-product-data .almostout-refill .form-field input:focus { border-color: var(--ao-primary); box-shadow: 0 0 0 1px var(--ao-primary); }
-#woocommerce-product-data .almostout-refill .form-field .description { margin: 0; color: var(--ao-text); }
-.almostout-wrap .almostout-refill-help { box-sizing: border-box; margin-top: 4px; padding-left: calc((100% - 128px) / 3 + 8px); color: var(--ao-text); font-size: 13px; line-height: 18px; }
+/* Refill days field on the WooCommerce product screen. The field itself has WooCommerce's own styles. */
+#woocommerce-product-data .almostout_refill_days_field .description { display: inline-block; clear: none; margin: 0; margin-inline-start: 8px; line-height: 32px; } /* The ID is needed to win over WooCommerce. */
+.almostout-wrap .almostout-refill-help { color: var(--ao-muted); }
+.almostout-wrap .almostout-refill-formula { display: block; margin-top: 6px; }
+.almostout-wrap .almostout-refill-formula strong { color: var(--ao-primary); }
 
 @media screen and (max-width: 782px) {
 	.wrap.almostout-wrap { min-height: calc(100vh - 111px); margin-inline-start: -10px; }
-	#woocommerce-product-data .almostout-refill .form-field { grid-template-columns: 112px minmax(0, 1fr); gap: 4px 8px; }
-	#woocommerce-product-data .almostout-refill .form-field label { grid-column: 1 / -1; }
-	.almostout-wrap .almostout-refill-help { padding-left: 0; }
 }
 
 /* The new design follows the width of the page area, not of the window, because the admin menu takes a share of it. */
@@ -481,6 +483,7 @@
 	.almostout-wrap .almostout-search { width: 100%; }
 	.almostout-wrap .almostout-search input[type="search"],
 	.almostout-wrap .almostout-field select,
+	.almostout-wrap .almostout-field textarea,
 	.almostout-wrap .almostout-field input { min-height: 44px; font-size: 16px; }
 	.almostout-wrap .ao-form-rows .almostout-field { grid-template-columns: minmax(0, 1fr) 208px; }
 	.almostout-wrap .almostout-consent-form .almostout-field,

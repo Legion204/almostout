@@ -78,4 +78,16 @@ class EmailNameTest extends TestCase {
 		$this->assertSame( '[Test] Running low on Ghee?', $sent->subject );
 		$this->assertStringNotContainsString( 'Sold Out Tea', $sent->body );
 	}
+
+	public function test_the_button_uses_the_shop_colour_with_readable_text() {
+		$emails = WC()->mailer()->get_emails();
+		foreach ( array( '#2f3a8f' => '#ffffff', '#ffe08a' => '#000000', '#e5e5e5' => '#000000', '#111111' => '#ffffff' ) as $base => $text ) {
+			update_option( 'woocommerce_email_base_color', $base );
+			$html = $emails['AlmostOut_Reminder_Email']->get_content_html();
+			$this->assertStringContainsString( 'background:' . $base, $html );
+			$this->assertStringContainsString( 'color:' . $text . '; font-size:17px', $html );
+		}
+		update_option( 'woocommerce_email_base_color', 'not a colour' );
+		$this->assertStringContainsString( 'background:#720eec', $emails['AlmostOut_Reminder_Email']->get_content_html() );
+	}
 }

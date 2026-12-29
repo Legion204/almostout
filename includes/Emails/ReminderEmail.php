@@ -294,6 +294,33 @@ class ReminderEmail extends \WC_Email {
 	}
 
 	/**
+	 * The shop's base colour for emails. WooCommerce keeps colours that are being tried out
+	 * in its email preview in transients.
+	 *
+	 * @return string Hex colour.
+	 */
+	private static function base_color() {
+		$color = apply_filters( 'woocommerce_is_email_preview', false ) ? get_transient( 'woocommerce_email_base_color' ) : ''; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce core hook.
+		$color = sanitize_hex_color( $color ? $color : get_option( 'woocommerce_email_base_color' ) );
+		return $color ? $color : '#720eec';
+	}
+
+	/**
+	 * Black or white, whichever is easier to read on a colour (WCAG contrast, at least 4.5 to 1).
+	 *
+	 * @param string $color Hex colour.
+	 * @return string
+	 */
+	public static function text_on( $color ) {
+		$light = 0;
+		foreach ( array_combine( array( 'R', 'G', 'B' ), array( 0.2126, 0.7152, 0.0722 ) ) as $channel => $weight ) {
+			$value  = wc_rgb_from_hex( $color )[ $channel ] / 255;
+			$light += $weight * ( $value <= 0.04045 ? $value / 12.92 : pow( ( $value + 0.055 ) / 1.055, 2.4 ) );
+		}
+		return $light > 0.179 ? '#000000' : '#ffffff';
+	}
+
+	/**
 	 * Template arguments.
 	 *
 	 * @param bool $plain_text Plain text.
@@ -316,6 +343,8 @@ class ReminderEmail extends \WC_Email {
 			'coupon_amount'      => $this->almostout_data['coupon_amount'],
 			'additional_content' => $this->get_additional_content(),
 			'reason_text'        => $this->reason_text(),
+			'button_color'       => self::base_color(),
+			'button_text_color'  => self::text_on( self::base_color() ),
 			'sent_to_admin'      => false,
 			'plain_text'         => $plain_text,
 			'email'              => $this,

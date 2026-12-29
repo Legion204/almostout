@@ -95,7 +95,7 @@ test( 'refill journey: reminder, email, reorder link, second order cancels the r
 		const mailPage = await newGuest();
 		await mailPage.setContent( reminderMail.message );
 		await expect( mailPage.locator( 'body' ) ).toContainText( 'Almost out? Reorder in one tap' );
-		await expect( mailPage.locator( 'table[border="1"]' ).filter( { hasText: 'Quantity you bought' } ) ).toContainText( productName );
+		await expect( mailPage.locator( 'table' ).filter( { hasText: 'You bought 1' } ).last() ).toContainText( productName );
 		const reorder = mailPage.getByRole( 'link', { name: 'Reorder in one tap' } );
 		await expect( reorder ).toHaveAttribute( 'href', /^http:\/\/127\.0\.0\.1:8890\/\?almostout_reorder=[A-Za-z0-9_-]{43}$/ );
 		await expect( mailPage.getByRole( 'link', { name: 'Unsubscribe from reminders' } ) ).toHaveAttribute( 'href', /almostout_unsubscribe=/ );
