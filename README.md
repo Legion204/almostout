@@ -4,7 +4,7 @@ AlmostOut emails your customers shortly before **they** run out of something the
 
 It suits products that get used up on a schedule: ghee, coffee, skincare, pet food, supplements.
 
-- Version: 0.1.0 (first release, not yet published on WordPress.org)
+- Version: 1.0.0 (first release, not yet published on WordPress.org)
 - Requires: WordPress 6.5+, WooCommerce 9.0+, PHP 7.4+
 - Works with: HPOS (custom order tables), the cart and checkout blocks, and classic checkout
 - License: GPL-2.0-or-later

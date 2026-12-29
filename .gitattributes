@@ -12,3 +12,4 @@
 /QA-REPORT.md     export-ignore
 /docs             export-ignore
 /CLAUDE.md        export-ignore
+/.wordpress-org   export-ignore

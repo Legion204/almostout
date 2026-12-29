@@ -4,7 +4,7 @@ Tags: woocommerce, reorder, reminders, repeat customers, replenishment
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -111,6 +111,15 @@ Yes, both.
 
 Scheduled jobs are always removed. Your AlmostOut data (reminders, contacts, statistics, settings, refill days on products and AlmostOut coupons) is deleted only if you tick "Delete data on uninstall" in AlmostOut → Settings first. Orders are never changed.
 
+== Screenshots ==
+
+1. Dashboard: orders from reminders and the estimated net acquisition savings.
+2. Due for refill: who is almost out, with a button to email or message each customer.
+3. Customer page: open reminders, products bought, order history and a personal coupon.
+4. The reminder email, with a personal coupon and the one-tap reorder button.
+5. Product list: refill days in a column. Bulk edit sets them for many products at once.
+6. Settings: the reminder schedule.
+
 == Privacy ==
 
 AlmostOut stores, on your own site: the customer's name, email address and phone number, when and how they agreed to or declined reminders, which products they bought and when they are expected to run out, and when reminders were sent and their links used.
@@ -119,5 +128,5 @@ Nothing is sent to any other service. AlmostOut adds an exporter and an eraser t
 
 == Changelog ==
 
-= 0.1.0 =
+= 1.0.0 =
 * First release.

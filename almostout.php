@@ -3,7 +3,7 @@
  * Plugin Name:          AlmostOut – Reorder Reminders for WooCommerce
  * Plugin URI:           https://wordpress.org/plugins/almostout/
  * Description:          Reminds past customers just before they run out of a product they bought, with a one-tap reorder link and an optional follow-up coupon.
- * Version:              0.1.0
+ * Version:              1.0.0
  * Requires at least:    6.5
  * Requires PHP:         7.4
  * Requires Plugins:     woocommerce
@@ -20,7 +20,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ALMOSTOUT_VERSION', '0.1.0' );
+define( 'ALMOSTOUT_VERSION', '1.0.0' );
 define( 'ALMOSTOUT_FILE', __FILE__ );
 define( 'ALMOSTOUT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ALMOSTOUT_URL', plugin_dir_url( __FILE__ ) );
