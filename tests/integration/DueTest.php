@@ -407,7 +407,7 @@ class DueTest extends TestCase {
 		$html = $render();
 		$this->assertStringContainsString( 'value="2026-01-01"', $html );
 		$this->assertStringContainsString( 'Agreed &quot;by phone&quot;</textarea>', $html );
-		$this->assertMatchesRegularExpression( '/name="consent_confirm"[^>]* aria-invalid="true" aria-describedby="almostout-consent-error"/', $html );
+		$this->assertMatchesRegularExpression( '/name="consent_confirm"[^>]* aria-invalid="true" aria-describedby="almostout-consent-error" autofocus/', $html );
 		$this->assertSame( 1, substr_count( $html, 'aria-invalid' ) );
 		$this->assertStringContainsString( 'Please confirm that the customer agreed', $html );
 		$this->assertStringNotContainsString( 'aria-invalid', $render(), 'Shown once.' );

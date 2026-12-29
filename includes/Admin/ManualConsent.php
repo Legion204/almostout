@@ -227,14 +227,14 @@ final class ManualConsent {
 	}
 
 	/**
-	 * Print the attributes that mark a refused field.
+	 * Print the attributes that mark a refused field and put the cursor in it.
 	 *
 	 * @param array|null $refused Refused form.
 	 * @param string     $field   Field: date, note or confirm.
 	 */
 	private static function invalid( $refused, $field ) {
 		if ( $refused && $field === $refused['field'] ) {
-			echo ' aria-invalid="true" aria-describedby="almostout-consent-error"';
+			echo ' aria-invalid="true" aria-describedby="almostout-consent-error" autofocus';
 		}
 	}
 

@@ -129,7 +129,7 @@ final class RefillList {
 			</label>
 			<label class="change-input">
 				<?php // Not type="number": the browser would refuse to send the form because of a wrong number in a field that is hidden again. ?>
-				<input type="text" inputmode="numeric" name="<?php echo esc_attr( self::FIELD ); ?>" class="text" aria-label="<?php esc_attr_e( 'Refill days per unit', 'almostout' ); ?>" placeholder="<?php esc_attr_e( 'Days one unit lasts, 1 to 3650', 'almostout' ); ?>" value="">
+				<input type="text" inputmode="numeric" name="<?php echo esc_attr( self::FIELD ); ?>" class="text" aria-label="<?php esc_attr_e( 'Refill days per unit', 'almostout' ); ?>" placeholder="<?php esc_attr_e( 'Days, 1 to 3650', 'almostout' ); ?>" value="">
 			</label>
 			<p class="description almostout-bulk-help"><?php esc_html_e( 'Variations with their own refill days keep them.', 'almostout' ); ?></p>
 		</div>

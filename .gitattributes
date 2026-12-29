@@ -10,3 +10,5 @@
 /phpunit.xml.dist export-ignore
 /README.md        export-ignore
 /QA-REPORT.md     export-ignore
+/docs             export-ignore
+/CLAUDE.md        export-ignore
