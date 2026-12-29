@@ -32,7 +32,7 @@ final class Header {
 		<div class="<?php echo esc_attr( trim( 'wrap almostout-wrap ' . $classes ) ); ?>">
 			<?php include ALMOSTOUT_DIR . 'assets/icons.svg'; // The icon shapes, once per page; Ui::icon() refers to them. ?>
 			<div class="ao-top">
-				<div class="ao-logo"><img src="<?php echo esc_url( ALMOSTOUT_URL . 'assets/images/almostout-icon.svg' ); ?>" alt="" width="30" height="30"><?php esc_html_e( 'AlmostOut', 'almostout' ); ?></div>
+				<div class="ao-logo"><span aria-hidden="true"><?php include ALMOSTOUT_DIR . 'assets/images/almostout-icon.svg'; // Not an img: that would appear a moment after the page. ?></span><?php esc_html_e( 'AlmostOut', 'almostout' ); ?></div>
 				<?php self::tabs(); ?>
 				<div class="ao-top-actions"><?php echo null === $actions ? self::documentation_link() : $actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller. ?></div>
 			</div>
@@ -57,12 +57,21 @@ final class Header {
 	}
 
 	/**
+	 * Ask the browser to keep the page before this one on screen until this one is complete, up to
+	 * the element close() prints. Otherwise a part of it can show first. Browsers that do not know
+	 * this ignore it.
+	 */
+	public static function wait_for_page() {
+		echo '<link rel="expect" href="#almostout-page-end" blocking="render">' . "\n";
+	}
+
+	/**
 	 * End the page started by open().
 	 *
 	 * @param bool $side Whether open() got something to print beside the page area.
 	 */
 	public static function close( $side = false ) {
-		echo $side ? '</div></div></div>' : '</div></div>';
+		echo '<span id="almostout-page-end" hidden></span>' . ( $side ? '</div></div></div>' : '</div></div>' );
 	}
 
 	/**

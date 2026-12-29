@@ -36,6 +36,16 @@ class SettingsAndProductTest extends TestCase {
 		}
 	}
 
+	public function test_the_wordpress_page_fade_is_off_on_our_pages_only() {
+		$menu = new \AlmostOut\Admin\Menu();
+		foreach ( array( 'toplevel_page_almostout' => false, 'almostout_page_almostout-due' => false, 'almostout_page_almostout-settings' => false, 'index.php' => true, 'post.php' => true ) as $hook => $kept ) {
+			set_current_screen( 'post.php' === $hook ? 'product' : $hook );
+			wp_enqueue_style( 'wp-view-transitions-admin', 'https://example.com/fade.css' );
+			$menu->enqueue( $hook );
+			$this->assertSame( $kept, wp_style_is( 'wp-view-transitions-admin' ), $hook );
+		}
+	}
+
 	/**
 	 * Saving the page untouched must change nothing: a field missing from the form would silently reset its setting.
 	 */

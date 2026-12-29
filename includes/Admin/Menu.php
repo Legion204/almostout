@@ -109,6 +109,10 @@ final class Menu {
 			return;
 		}
 		wp_enqueue_style( 'almostout-admin', ALMOSTOUT_URL . 'assets/admin.css', array(), ALMOSTOUT_VERSION . '.' . filemtime( ALMOSTOUT_DIR . 'assets/admin.css' ) );
+		if ( ! $is_product ) {
+			wp_dequeue_style( 'wp-view-transitions-admin' ); // WordPress 7+ fades between admin pages: with our tabs, the texts of both pages show through each other.
+			add_action( 'admin_head', array( Header::class, 'wait_for_page' ) );
+		}
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen check.
 		if ( DuePage::SLUG === $page ) {
 			wp_enqueue_script( 'almostout-due', ALMOSTOUT_URL . 'assets/due.js', array(), ALMOSTOUT_VERSION . '.' . filemtime( ALMOSTOUT_DIR . 'assets/due.js' ), true );

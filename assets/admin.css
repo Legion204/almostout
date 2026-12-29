@@ -56,7 +56,7 @@
 /* Top bar */
 .almostout-wrap .ao-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; min-height: 56px; padding: 0 24px; border-bottom: 1px solid var(--ao-line); background: var(--ao-surface); }
 .almostout-wrap .ao-logo { display: flex; align-items: center; gap: 10px; color: var(--ao-ink); font-size: 15px; font-weight: 600; }
-.almostout-wrap .ao-logo img { display: block; flex: none; width: 30px; height: 30px; }
+.almostout-wrap .ao-logo svg { display: block; flex: none; width: 30px; height: 30px; }
 .almostout-wrap .ao-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .wrap.almostout-wrap .ao-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 17px 12px 15px; border-bottom: 3px solid transparent; color: var(--ao-muted); font-weight: 500; line-height: 20px; text-decoration: none; }
 .wrap.almostout-wrap .ao-tabs a:hover { color: var(--ao-ink); }
