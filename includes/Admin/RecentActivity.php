@@ -27,7 +27,7 @@ final class RecentActivity {
 	 */
 	private static function status( $row ) {
 		if ( 'open' !== $row->status ) {
-			return Ui::badge( __( 'Reordered', 'almostout' ), 'success', 'cart' );
+			return Ui::badge( __( 'Reordered', 'almostout' ), 'success' );
 		}
 		switch ( $row->reminder_state ) {
 			case Reminders::STATE_SENT:
@@ -37,7 +37,7 @@ final class RecentActivity {
 			case Reminders::STATE_SCHEDULED:
 				return Ui::badge( __( 'Reminder scheduled', 'almostout' ), 'info' );
 			case Reminders::STATE_CLAIMED:
-				return Ui::badge( __( 'Sending…', 'almostout' ), 'info' );
+				return Ui::badge( __( 'Sending…', 'almostout' ), 'info', 'sync' );
 			case Reminders::STATE_NEEDS_REVIEW:
 				return Ui::badge( __( 'Needs review', 'almostout' ), 'warning' );
 			default:
@@ -76,35 +76,33 @@ final class RecentActivity {
 		?>
 		<section class="almostout-box almostout-recent">
 			<div class="almostout-box-head">
-				<h2><?php echo Ui::icon( 'backup' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Recent activity', 'almostout' ); ?></h2>
+				<h2><?php esc_html_e( 'Recent activity', 'almostout' ); ?></h2>
 				<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . DuePage::SLUG ) ); ?>"><?php esc_html_e( 'View all', 'almostout' ); ?> <span aria-hidden="true">→</span></a>
 			</div>
 			<?php if ( ! $rows ) : ?>
 				<p class="almostout-empty"><?php esc_html_e( 'No customers here yet. Customers appear when their completed orders include products with refill days set.', 'almostout' ); ?></p>
 			<?php else : ?>
-				<div class="almostout-table-scroll">
-				<table class="almostout-table">
-					<thead>
-						<tr>
-							<th scope="col"><?php esc_html_e( 'Customer', 'almostout' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Products', 'almostout' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Expected to run out', 'almostout' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Status', 'almostout' ); ?></th>
+				<table class="ao-list" role="table">
+					<thead role="rowgroup">
+						<tr role="row">
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Customer', 'almostout' ); ?></th>
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Products', 'almostout' ); ?></th>
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Expected to run out', 'almostout' ); ?></th>
+							<th scope="col" role="columnheader"><?php esc_html_e( 'Status', 'almostout' ); ?></th>
 						</tr>
 					</thead>
-					<tbody>
+					<tbody role="rowgroup">
 						<?php foreach ( $rows as $row ) : ?>
 							<?php $name = trim( $row->first_name . ' ' . $row->last_name ); ?>
-							<tr>
-								<td class="almostout-table-name"><?php echo esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ); ?></td>
-								<td><?php echo self::products( $row->items ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in products(). ?></td>
-								<td class="almostout-nowrap"><?php echo esc_html( Ui::date( $row->due_at ) ); ?></td>
-								<td><?php echo self::status( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in badge(). ?></td>
+							<tr role="row">
+								<td role="cell" class="column-customer is-first"><strong><a href="<?php echo esc_url( CustomerPage::url( (int) $row->contact_id ) ); ?>"><?php echo esc_html( '' !== $name ? $name : __( '(no name)', 'almostout' ) ); ?></a></strong></td>
+								<td role="cell" class="column-products"><?php echo self::products( $row->items ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in products(). ?></td>
+								<td role="cell" class="column-due"><span class="ao-label"><?php esc_html_e( 'Expected to run out', 'almostout' ); ?></span><span class="almostout-nowrap"><?php echo esc_html( Ui::date( $row->due_at ) ); ?></span></td>
+								<td role="cell" class="column-email"><?php echo self::status( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in badge(). ?></td>
 							</tr>
 						<?php endforeach; ?>
 					</tbody>
 				</table>
-				</div>
 			<?php endif; ?>
 		</section>
 		<?php

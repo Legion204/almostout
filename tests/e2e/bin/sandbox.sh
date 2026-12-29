@@ -75,6 +75,7 @@ create() {
 		foreach ( $zone->get_shipping_methods() as $m ) { $has = $has || "free_shipping" === $m->id; }
 		if ( ! $has ) { $zone->add_shipping_method( "free_shipping" ); }
 		update_option( "woocommerce_coming_soon", "no" );
+		update_option( "admin_email_lifespan", time() + YEAR_IN_SECONDS ); // Without it WordPress may ask to confirm the address at login.
 		update_option( "woocommerce_enable_guest_checkout", "yes" );
 		\AlmostOut\Settings::update( array( "auto_send" => true, "consent_mode" => "opt_out", "followup_enabled" => true, "reminder_days_before" => 3, "followup_days_after" => 5 ) );
 		update_option( "woocommerce_almostout_reminder_settings", array_merge( (array) get_option( "woocommerce_almostout_reminder_settings", array() ), array( "enabled" => "yes", "email_type" => "html" ) ) );

@@ -52,7 +52,7 @@ final class ManualSend {
 			? __( 'Send the follow-up email with a coupon to this customer now?', 'almostout' )
 			: __( 'Send the reminder email to this customer now?', 'almostout' );
 		return sprintf(
-			'<form method="post" action="%1$s" class="almostout-inline-form" onsubmit="return window.confirm(\'%2$s\');"><input type="hidden" name="action" value="%3$s"><input type="hidden" name="reminder" value="%4$d"><input type="hidden" name="kind" value="%5$s">%6$s<button type="submit" class="button button-small %8$s">%7$s</button></form>',
+			'<form method="post" action="%1$s" class="almostout-inline-form" onsubmit="return window.confirm(\'%2$s\');"><input type="hidden" name="action" value="%3$s"><input type="hidden" name="reminder" value="%4$d"><input type="hidden" name="kind" value="%5$s">%6$s<button type="submit" class="button button-small %8$s">%9$s%7$s</button></form>',
 			esc_url( admin_url( 'admin-post.php' ) ),
 			esc_js( $confirm ),
 			esc_attr( self::ACTION ),
@@ -60,7 +60,8 @@ final class ManualSend {
 			esc_attr( $kind ),
 			wp_nonce_field( self::nonce_action( $row->id, $kind ), '_wpnonce', false, false ),
 			esc_html( $label ),
-			'followup' === $kind ? 'almostout-button-accent' : 'button-primary'
+			'followup' === $kind ? 'almostout-button-accent' : 'button-primary',
+			'followup' === $kind ? '' : Ui::icon( 'mail' )
 		);
 	}
 

@@ -134,41 +134,64 @@ final class SettingsPage {
 	}
 
 	/**
-	 * Print a number input with its label above it.
+	 * Start a row: label on the left, control on the right.
 	 *
-	 * @param array  $s     Settings.
-	 * @param string $key   Key.
 	 * @param string $label Label.
-	 * @param array  $attrs Extra attributes.
+	 * @param string $id    ID of the control.
 	 */
-	private function number_field( array $s, $key, $label, array $attrs = array() ) {
-		echo '<div class="almostout-field"><label for="almostout-' . esc_attr( $key ) . '">' . esc_html( $label ) . '</label>';
-		$this->number_input( $s, $key, $attrs );
-		echo '</div>';
+	private function open_row( $label, $id ) {
+		echo '<div class="ao-set-f"><label for="' . esc_attr( $id ) . '">' . esc_html( $label ) . '</label><div>';
 	}
 
 	/**
-	 * Print a row with the label on the left and a number input followed by its unit.
+	 * End the row started by open_row().
 	 *
-	 * @param array  $s     Settings.
-	 * @param string $key   Key.
-	 * @param string $label Label.
-	 * @param string $unit  Text after the input.
-	 * @param string $help  Help text.
-	 * @param array  $attrs Extra attributes.
+	 * @param string $help    Help text under the control, or empty.
+	 * @param string $help_id ID of the help text, or empty.
 	 */
-	private function number_row( array $s, $key, $label, $unit, $help, array $attrs = array() ) {
-		echo '<div class="almostout-row"><label class="almostout-row-label" for="almostout-' . esc_attr( $key ) . '">' . esc_html( $label ) . '</label><div><div class="almostout-input-unit">';
-		$this->number_input( $s, $key, $attrs );
-		echo '<span>' . esc_html( $unit ) . '</span></div>';
+	private function close_row( $help = '', $help_id = '' ) {
 		if ( '' !== $help ) {
-			echo '<p class="almostout-muted">' . esc_html( $help ) . '</p>';
+			echo '<p class="almostout-muted"' . ( '' !== $help_id ? ' id="' . esc_attr( $help_id ) . '"' : '' ) . '>' . esc_html( $help ) . '</p>';
 		}
 		echo '</div></div>';
 	}
 
 	/**
-	 * Print a row with the label on the left and a text area.
+	 * Print a row with an on/off switch, which is a checkbox.
+	 *
+	 * @param array  $s     Settings.
+	 * @param string $key   Key.
+	 * @param string $label Label.
+	 * @param string $help  Help text, or empty.
+	 */
+	private function switch_row( array $s, $key, $label, $help = '' ) {
+		$id = 'almostout-' . $key;
+		$this->open_row( $label, $id );
+		echo '<input type="checkbox" role="switch" class="ao-switch" id="' . esc_attr( $id ) . '" name="' . esc_attr( $this->name( $key ) ) . '" value="1"' . checked( ! empty( $s[ $key ] ), true, false ) . ( '' !== $help ? ' aria-describedby="' . esc_attr( $id ) . '-help"' : '' ) . '>';
+		$this->close_row( $help, $id . '-help' );
+	}
+
+	/**
+	 * Print a row with a number input followed by its unit.
+	 *
+	 * @param array  $s     Settings.
+	 * @param string $key   Key.
+	 * @param string $label Label.
+	 * @param string $unit  Text after the input.
+	 * @param string $help  Help text, or empty.
+	 * @param array  $attrs Extra attributes.
+	 */
+	private function number_row( array $s, $key, $label, $unit, $help = '', array $attrs = array() ) {
+		$id = 'almostout-' . $key;
+		$this->open_row( $label, $id );
+		echo '<div class="almostout-input-unit">';
+		$this->number_input( $s, $key, $attrs + array( 'aria-describedby' => $id . '-unit' . ( '' !== $help ? ' ' . $id . '-help' : '' ) ) );
+		echo '<span id="' . esc_attr( $id ) . '-unit">' . esc_html( $unit ) . '</span></div>';
+		$this->close_row( $help, $id . '-help' );
+	}
+
+	/**
+	 * Print a row with a text area.
 	 *
 	 * @param array  $s     Settings.
 	 * @param string $key   Key.
@@ -176,13 +199,14 @@ final class SettingsPage {
 	 * @param string $help  Help text.
 	 */
 	private function textarea_row( array $s, $key, $label, $help ) {
-		echo '<div class="almostout-row"><label class="almostout-row-label" for="almostout-' . esc_attr( $key ) . '">' . esc_html( $label ) . '</label><div>';
-		echo '<textarea rows="2" id="almostout-' . esc_attr( $key ) . '" name="' . esc_attr( $this->name( $key ) ) . '" aria-describedby="almostout-' . esc_attr( $key ) . '-help">' . esc_textarea( (string) $s[ $key ] ) . '</textarea>';
-		echo '<p class="almostout-muted" id="almostout-' . esc_attr( $key ) . '-help">' . esc_html( $help ) . '</p></div></div>';
+		$id = 'almostout-' . $key;
+		$this->open_row( $label, $id );
+		echo '<textarea rows="2" id="' . esc_attr( $id ) . '" name="' . esc_attr( $this->name( $key ) ) . '" aria-describedby="' . esc_attr( $id ) . '-help">' . esc_textarea( (string) $s[ $key ] ) . '</textarea>';
+		$this->close_row( $help, $id . '-help' );
 	}
 
 	/**
-	 * Print a checkbox or radio button with help text under its label.
+	 * Print a checkbox or radio button as a card, with help text under its label.
 	 *
 	 * @param string $type    checkbox|radio.
 	 * @param string $key     Key.
@@ -191,22 +215,60 @@ final class SettingsPage {
 	 * @param string $label   Label.
 	 * @param string $help    Help text.
 	 */
-	private function choice( $type, $key, $value, $checked, $label, $help = '' ) {
-		echo '<label class="almostout-choice"><input type="' . esc_attr( $type ) . '" name="' . esc_attr( $this->name( $key ) ) . '" value="' . esc_attr( $value ) . '"' . checked( $checked, true, false ) . '><span><strong>' . esc_html( $label ) . '</strong>';
-		if ( '' !== $help ) {
-			echo '<span class="almostout-muted">' . esc_html( $help ) . '</span>';
-		}
-		echo '</span></label>';
+	private function choice( $type, $key, $value, $checked, $label, $help ) {
+		echo '<label class="ao-option"><input type="' . esc_attr( $type ) . '" name="' . esc_attr( $this->name( $key ) ) . '" value="' . esc_attr( $value ) . '"' . checked( $checked, true, false ) . '><span><strong>' . esc_html( $label ) . '</strong><span class="almostout-muted">' . esc_html( $help ) . '</span></span></label>';
 	}
 
 	/**
-	 * Print a card heading.
+	 * Links to the sections, for the side of the page.
 	 *
+	 * @return string Escaped HTML.
+	 */
+	private static function navigation() {
+		$links = array(
+			'almostout-reminders' => array( 'clock', __( 'Reminder schedule', 'almostout' ) ),
+			'almostout-audience'  => array( 'users', __( 'Consent and checkout', 'almostout' ) ),
+			'almostout-followup'  => array( 'tag', __( 'Follow-up coupon', 'almostout' ) ),
+			'almostout-whatsapp'  => array( 'chat', __( 'WhatsApp message', 'almostout' ) ),
+			'almostout-savings'   => array( 'chart', __( 'Savings estimate', 'almostout' ) ),
+			'almostout-data'      => array( 'trash', __( 'Uninstall', 'almostout' ) ),
+		);
+		$html  = '<nav class="ao-set-nav" aria-label="' . esc_attr__( 'Settings sections', 'almostout' ) . '">';
+		foreach ( $links as $id => list( $icon, $label ) ) {
+			$html .= '<a href="#' . esc_attr( $id ) . '"' . ( 'almostout-data' === $id ? ' class="is-danger"' : '' ) . '>' . Ui::icon( $icon ) . esc_html( $label ) . '</a>';
+		}
+		return $html . '</nav>';
+	}
+
+	/**
+	 * Start a section. All of them are printed, in one form; assets/settings.js shows one at a time.
+	 *
+	 * @param string $id    Element ID; the navigation and other pages link to it.
 	 * @param string $title Title.
 	 * @param string $text  Line under the title.
+	 * @param string $link  Escaped HTML of a link after that line, or empty.
 	 */
-	private function heading( $title, $text ) {
-		echo '<div><h2>' . esc_html( $title ) . '</h2><p>' . esc_html( $text ) . '</p></div>';
+	private function open_section( $id, $title, $text, $link = '' ) {
+		echo '<section id="' . esc_attr( $id ) . '" class="ao-set-sec solo" aria-labelledby="' . esc_attr( $id ) . '-title"><div class="almostout-box"><h2 id="' . esc_attr( $id ) . '-title">' . esc_html( $title ) . '</h2><p class="ao-set-intro">' . esc_html( $text ) . ( '' !== $link ? ' ' . $link : '' ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The link is escaped by the caller.
+	}
+
+	/**
+	 * End the section started by open_section().
+	 */
+	private function close_section() {
+		echo '</div></section>';
+	}
+
+	/**
+	 * Print the result of saving.
+	 *
+	 * @param array[] $messages From get_settings_errors().
+	 */
+	private function render_messages( array $messages ) {
+		foreach ( $messages as $message ) {
+			$tone = in_array( $message['type'], array( 'success', 'updated' ), true ) ? 'success' : ( in_array( $message['type'], array( 'warning', 'info' ), true ) ? $message['type'] : 'error' );
+			echo Ui::notice( $tone, wp_strip_all_tags( $message['message'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
+		}
 	}
 
 	/**
@@ -217,28 +279,18 @@ final class SettingsPage {
 			wp_die( esc_html__( 'You do not have permission to view this page.', 'almostout' ) );
 		}
 		$s = Settings::all();
-		// Both buttons sit outside their forms and point to them by ID.
-		$actions = '<button type="submit" class="button" form="' . esc_attr( TestEmail::FORM_ID ) . '">' . Ui::icon( 'email' ) . esc_html__( 'Send test email', 'almostout' ) . '</button>'
-			. '<button type="submit" class="button button-primary" form="' . esc_attr( self::FORM_ID ) . '">' . esc_html__( 'Save changes', 'almostout' ) . '</button>';
+		Header::open( __( 'Settings', 'almostout' ), null, null, '', 'almostout-settings', '', self::navigation() );
+		$messages = get_settings_errors();
+		$this->render_messages( $messages );
+		TestEmail::render_notice();
+		TestEmail::render_form();
+		if ( get_option( \AlmostOut\Emails\ReminderEmail::HEADER_DROPPED_OPTION ) ) {
+			echo Ui::notice( 'info', __( 'Your site sends email with PHP mail(), which cannot carry the one-click unsubscribe headers that Gmail and other mail apps use, so AlmostOut leaves them out. Every reminder still contains a working unsubscribe link. To add the headers, send email through SMTP (for example with an SMTP plugin).', 'almostout' ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
+		}
+		// Only the savings figures can be refused. Their section must then be the one on show.
+		$refused = array_intersect( wp_list_pluck( $messages, 'code' ), preg_filter( '/^/', 'almostout_', array_keys( self::savings_labels() ) ) );
 		?>
-		<div class="wrap almostout almostout-settings">
-			<?php
-			Header::render(
-				__( 'AlmostOut settings', 'almostout' ),
-				__( 'Reminder timing, customer consent, follow-up coupons and the acquisition savings estimate', 'almostout' ),
-				'admin-settings',
-				$actions
-			);
-			settings_errors();
-			TestEmail::render_notice();
-			TestEmail::render_form();
-			?>
-			<?php if ( get_option( \AlmostOut\Emails\ReminderEmail::HEADER_DROPPED_OPTION ) ) : ?>
-				<div class="notice notice-info"><p>
-					<?php esc_html_e( 'Your site sends email with PHP mail(), which cannot carry the one-click unsubscribe headers that Gmail and other mail apps use, so AlmostOut leaves them out. Every reminder still contains a working unsubscribe link. To add the headers, send email through SMTP (for example with an SMTP plugin).', 'almostout' ); ?>
-				</p></div>
-			<?php endif; ?>
-			<form method="post" action="options.php" id="<?php echo esc_attr( self::FORM_ID ); ?>">
+			<form method="post" action="options.php" id="<?php echo esc_attr( self::FORM_ID ); ?>"<?php echo $refused ? ' data-almostout-show="almostout-savings"' : ''; ?>>
 				<?php
 				settings_fields( self::GROUP );
 				$this->render_schedule( $s );
@@ -246,169 +298,139 @@ final class SettingsPage {
 				$this->render_coupon( $s );
 				$this->render_whatsapp( $s );
 				$this->render_savings( $s );
+				$this->open_section( 'almostout-data', __( 'Uninstall and data cleanup', 'almostout' ), __( 'What happens to your data if you delete the plugin.', 'almostout' ) );
+				echo '<div class="almostout-danger">';
+				$this->choice( 'checkbox', 'delete_data_on_uninstall', '1', ! empty( $s['delete_data_on_uninstall'] ), __( 'Delete data on uninstall', 'almostout' ), __( 'When ticked, deleting the plugin also deletes its reminders, contacts, statistics and settings, the refill days on products and the AlmostOut coupons. Orders are never changed.', 'almostout' ) );
+				echo '</div>';
+				$this->close_section();
 				?>
-				<section class="almostout-box almostout-danger" id="almostout-data">
-					<h2><?php esc_html_e( 'Uninstall and data cleanup', 'almostout' ); ?></h2>
-					<?php $this->choice( 'checkbox', 'delete_data_on_uninstall', '1', ! empty( $s['delete_data_on_uninstall'] ), __( 'Delete data on uninstall', 'almostout' ), __( 'When ticked, deleting the plugin also deletes its reminders, contacts, statistics and settings, the refill days on products and the AlmostOut coupons. Orders are never changed.', 'almostout' ) ); ?>
-				</section>
-				<div class="almostout-save"><button type="submit" class="button button-primary"><?php esc_html_e( 'Save changes', 'almostout' ); ?></button></div>
+				<div class="ao-set-save"><span class="almostout-muted"><?php esc_html_e( 'Saves all sections', 'almostout' ); ?></span><button type="submit" class="button button-primary ao-large"><?php esc_html_e( 'Save changes', 'almostout' ); ?></button></div>
 			</form>
-		</div>
 		<?php
+		wp_print_scripts( 'almostout-settings' ); // Here instead of in the footer, so the sections do not all flash up first.
+		Header::close( true );
 	}
 
 	/**
-	 * Reminder schedule card.
+	 * Reminder schedule section.
 	 *
 	 * @param array $s Settings.
 	 */
 	private function render_schedule( array $s ) {
+		$this->open_section(
+			'almostout-reminders',
+			__( 'Reminder schedule', 'almostout' ),
+			__( 'When customers get their refill reminder emails.', 'almostout' ),
+			'<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=email&section=almostout_reminder_email' ) ) . '">' . esc_html__( 'Edit wording in WooCommerce → Emails', 'almostout' ) . '</a>'
+		);
+		$this->switch_row( $s, 'auto_send', __( 'Automatic emails', 'almostout' ), __( 'Sends reminder and follow-up emails automatically. When off, nothing is emailed automatically: send them yourself, one customer at a time, from the Due for refill page.', 'almostout' ) );
+		$this->number_row( $s, 'reminder_days_before', __( 'Remind before run-out', 'almostout' ), __( 'days before they run out', 'almostout' ), __( 'The run-out date is the order completed date plus refill days times quantity. Set "Refill days per unit" on each product.', 'almostout' ), array( 'max' => '60' ) );
+		$this->number_row( $s, 'group_window_days', __( 'Combine items due within', 'almostout' ), __( 'days', 'almostout' ), __( 'Products due close together go into one email.', 'almostout' ), array( 'max' => '30' ) );
+		$this->open_row( __( 'Send test emails to', 'almostout' ), 'almostout-test-recipient' );
 		?>
-		<section class="almostout-box" id="almostout-reminders">
-			<div class="almostout-card-head">
-				<?php $this->heading( __( 'Reminder schedule', 'almostout' ), __( 'When customers get their refill reminder emails.', 'almostout' ) ); ?>
-				<a href="<?php echo esc_url( admin_url( 'admin.php?page=wc-settings&tab=email&section=almostout_reminder_email' ) ); ?>"><?php esc_html_e( 'Edit wording in WooCommerce → Emails', 'almostout' ); ?></a>
+			<div class="ao-input-button">
+				<?php TestEmail::render_recipient(); ?>
+				<button type="submit" class="button" form="<?php echo esc_attr( TestEmail::FORM_ID ); ?>"><?php echo Ui::icon( 'mail' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'Send test email', 'almostout' ); ?></button>
 			</div>
-			<div class="almostout-row">
-				<span class="almostout-row-label"><?php esc_html_e( 'Automatic emails', 'almostout' ); ?></span>
-				<div><?php $this->choice( 'checkbox', 'auto_send', '1', ! empty( $s['auto_send'] ), __( 'Send reminder and follow-up emails automatically', 'almostout' ), __( 'When off, nothing is emailed automatically: send them yourself, one customer at a time, from the Due for refill page.', 'almostout' ) ); ?></div>
-			</div>
-			<?php
-			$this->number_row( $s, 'reminder_days_before', __( 'Remind before run-out', 'almostout' ), __( 'days before they run out', 'almostout' ), __( 'The run-out date is the order completed date plus refill days times quantity. Set "Refill days per unit" on each product.', 'almostout' ), array( 'max' => '60' ) );
-			$this->number_row( $s, 'group_window_days', __( 'Combine items due within', 'almostout' ), __( 'days (products due close together go into one email)', 'almostout' ), '', array( 'max' => '30' ) );
-			?>
-			<div class="almostout-row">
-				<label class="almostout-row-label" for="almostout-test-recipient"><?php esc_html_e( 'Send test emails to', 'almostout' ); ?></label>
-				<div>
-					<?php TestEmail::render_recipient(); ?>
-					<p class="almostout-muted"><?php esc_html_e( 'Used by "Send test email" at the top. It is not saved, and the links in a test email do not work.', 'almostout' ); ?></p>
-				</div>
-			</div>
-		</section>
 		<?php
+		$this->close_row( __( 'It is not saved, and the links in a test email do not work.', 'almostout' ) );
+		$this->close_section();
 	}
 
 	/**
-	 * Consent and checkout card.
+	 * Consent and checkout section.
 	 *
 	 * @param array $s Settings.
 	 */
 	private function render_consent( array $s ) {
 		$opt_in = 'opt_in' === $s['consent_mode'];
-		?>
-		<section class="almostout-box" id="almostout-audience">
-			<div class="almostout-card-head">
-				<?php $this->heading( __( 'Customer consent and checkout', 'almostout' ), __( 'Who gets reminders, and what customers see at checkout.', 'almostout' ) ); ?>
-			</div>
-			<div class="almostout-row" role="radiogroup" aria-labelledby="almostout-consent-label">
-				<span class="almostout-row-label" id="almostout-consent-label"><?php esc_html_e( 'Reminders go to', 'almostout' ); ?></span>
-				<div>
-					<?php
-					$this->choice( 'radio', 'consent_mode', 'opt_out', ! $opt_in, __( 'Every customer, unless they unsubscribe', 'almostout' ), __( 'Shows an opt-out checkbox at checkout.', 'almostout' ) );
-					$this->choice( 'radio', 'consent_mode', 'opt_in', $opt_in, __( 'Only customers who tick a box at checkout', 'almostout' ), __( 'Some countries (for example in the EU and the UK) require customers to agree first, with limited exceptions for existing customers. Check what applies to your store.', 'almostout' ) );
-					?>
-					<p class="almostout-muted"><?php esc_html_e( 'Customers who unsubscribe never get reminder emails, in either mode. Changing this updates the reminders that are not sent yet; customers who are already overdue or were found by the past-order scan are still never emailed automatically.', 'almostout' ); ?></p>
-				</div>
-			</div>
-			<?php
-			$this->textarea_row( $s, 'optout_text', __( 'Checkout text (opt-out)', 'almostout' ), __( 'Used with "Every customer". Customers who tick this box are unsubscribed.', 'almostout' ) );
-			$this->textarea_row( $s, 'consent_text', __( 'Checkout text (opt-in)', 'almostout' ), __( 'Used with "Only customers who tick a box". The exact text is saved with each order.', 'almostout' ) );
-			?>
-		</section>
-		<?php
+		$this->open_section( 'almostout-audience', __( 'Customer consent and checkout', 'almostout' ), __( 'Who gets reminders, and what customers see at checkout.', 'almostout' ) );
+		echo '<div class="ao-options" role="radiogroup" aria-label="' . esc_attr__( 'Reminders go to', 'almostout' ) . '">';
+		$this->choice( 'radio', 'consent_mode', 'opt_out', ! $opt_in, __( 'Every customer, unless they unsubscribe', 'almostout' ), __( 'Shows an opt-out checkbox at checkout.', 'almostout' ) );
+		$this->choice( 'radio', 'consent_mode', 'opt_in', $opt_in, __( 'Only customers who tick a box at checkout', 'almostout' ), __( 'Some countries (for example in the EU and the UK) require customers to agree first, with limited exceptions for existing customers. Check what applies to your store.', 'almostout' ) );
+		echo '<p class="almostout-muted">' . esc_html__( 'Customers who unsubscribe never get reminder emails, in either mode. Changing this updates the reminders that are not sent yet; customers who are already overdue or were found by the past-order scan are still never emailed automatically.', 'almostout' ) . '</p></div>';
+		$this->textarea_row( $s, 'optout_text', __( 'Checkout text (opt-out)', 'almostout' ), __( 'Used with "Every customer". Customers who tick this box are unsubscribed.', 'almostout' ) );
+		$this->textarea_row( $s, 'consent_text', __( 'Checkout text (opt-in)', 'almostout' ), __( 'Used with "Only customers who tick a box". The exact text is saved with each order.', 'almostout' ) );
+		$this->close_section();
 	}
 
 	/**
-	 * Follow-up coupon card. The fields are dimmed while it is off, never disabled: disabled fields are not saved.
+	 * Follow-up coupon section. The fields are dimmed while it is off, never disabled: disabled fields are not saved.
 	 *
 	 * @param array $s Settings.
 	 */
 	private function render_coupon( array $s ) {
-		$name = $this->name( 'coupon_excluded_products' );
+		$days = array(
+			'min' => '1',
+			'max' => '365',
+		);
+		$any  = array( 'step' => 'any' );
+		$unit = __( 'days', 'almostout' );
+		$this->open_section( 'almostout-followup', __( 'Follow-up coupon', 'almostout' ), __( 'One follow-up email with a single-use coupon, locked to the customer\'s email, if they still have not reordered.', 'almostout' ) );
+		$this->switch_row( $s, 'followup_enabled', __( 'Enable coupon', 'almostout' ) );
+		echo '<div id="almostout-coupon-fields"' . ( empty( $s['followup_enabled'] ) ? ' class="is-off"' : '' ) . '>';
+		$this->open_row( __( 'Discount type', 'almostout' ), 'almostout-coupon_type' );
 		?>
-		<section class="almostout-box" id="almostout-followup">
-			<div class="almostout-card-head">
-				<?php $this->heading( __( 'Follow-up coupon', 'almostout' ), __( 'One follow-up email with a single-use coupon, locked to the customer\'s email, if they still have not reordered.', 'almostout' ) ); ?>
-				<?php $this->choice( 'checkbox', 'followup_enabled', '1', ! empty( $s['followup_enabled'] ), __( 'Enable coupon', 'almostout' ) ); ?>
-			</div>
-			<div class="almostout-fields<?php echo empty( $s['followup_enabled'] ) ? ' is-off' : ''; ?>" id="almostout-coupon-fields">
-				<div class="almostout-field">
-					<label for="almostout-coupon_type"><?php esc_html_e( 'Discount type', 'almostout' ); ?></label>
-					<select id="almostout-coupon_type" name="<?php echo esc_attr( $this->name( 'coupon_type' ) ); ?>">
-						<option value="percent" <?php selected( $s['coupon_type'], 'percent' ); ?>><?php esc_html_e( 'Percentage discount', 'almostout' ); ?></option>
-						<option value="fixed_cart" <?php selected( $s['coupon_type'], 'fixed_cart' ); ?>><?php esc_html_e( 'Fixed cart discount', 'almostout' ); ?></option>
-					</select>
-				</div>
-				<?php
-				$days = array(
-					'min' => '1',
-					'max' => '365',
-				);
-				/* translators: %s: currency symbol */
-				$this->number_field( $s, 'coupon_amount', sprintf( __( 'Discount (%% or %s)', 'almostout' ), self::currency() ), array( 'step' => 'any' ) );
-				$this->number_field( $s, 'coupon_expiry_days', __( 'Valid for (days)', 'almostout' ), $days );
-				$this->number_field( $s, 'followup_days_after', __( 'Send days after run-out', 'almostout' ), array( 'max' => '60' ) + $days );
-				/* translators: %s: currency symbol */
-				$this->number_field( $s, 'coupon_min_spend', sprintf( __( 'Minimum spend (%s, 0 for none)', 'almostout' ), self::currency() ), array( 'step' => 'any' ) );
-				?>
-				<div class="almostout-field">
-					<label for="almostout-coupon_excluded_products"><?php esc_html_e( 'Excluded products', 'almostout' ); ?></label>
-					<select class="wc-product-search" multiple="multiple" style="width:100%;" id="almostout-coupon_excluded_products" name="<?php echo esc_attr( $name ); ?>[]" data-placeholder="<?php esc_attr_e( 'Search for a product…', 'almostout' ); ?>" data-action="woocommerce_json_search_products_and_variations">
-						<?php
-						foreach ( (array) $s['coupon_excluded_products'] as $product_id ) {
-							$product = wc_get_product( $product_id );
-							if ( $product ) {
-								echo '<option value="' . esc_attr( (string) $product_id ) . '" selected="selected">' . esc_html( wp_strip_all_tags( $product->get_formatted_name() ) ) . '</option>';
-							}
-						}
-						?>
-					</select>
-				</div>
-			</div>
-		</section>
+			<select id="almostout-coupon_type" name="<?php echo esc_attr( $this->name( 'coupon_type' ) ); ?>">
+				<option value="percent" <?php selected( $s['coupon_type'], 'percent' ); ?>><?php esc_html_e( 'Percentage discount', 'almostout' ); ?></option>
+				<option value="fixed_cart" <?php selected( $s['coupon_type'], 'fixed_cart' ); ?>><?php esc_html_e( 'Fixed cart discount', 'almostout' ); ?></option>
+			</select>
 		<?php
+		$this->close_row();
+		/* translators: %s: currency symbol */
+		$this->number_row( $s, 'coupon_amount', __( 'Discount', 'almostout' ), sprintf( __( '%% or %s', 'almostout' ), self::currency() ), '', $any );
+		$this->number_row( $s, 'coupon_expiry_days', __( 'Valid for', 'almostout' ), $unit, '', $days );
+		$this->number_row( $s, 'followup_days_after', __( 'Send after run-out', 'almostout' ), $unit, '', array( 'max' => '60' ) + $days );
+		$this->number_row( $s, 'coupon_min_spend', __( 'Minimum spend', 'almostout' ), self::currency(), __( 'Enter 0 for none.', 'almostout' ), $any );
+		$this->open_row( __( 'Excluded products', 'almostout' ), 'almostout-coupon_excluded_products' );
+		?>
+			<select class="wc-product-search" multiple="multiple" style="width:100%;" id="almostout-coupon_excluded_products" name="<?php echo esc_attr( $this->name( 'coupon_excluded_products' ) ); ?>[]" data-placeholder="<?php esc_attr_e( 'Search for a product…', 'almostout' ); ?>" data-action="woocommerce_json_search_products_and_variations">
+				<?php
+				foreach ( (array) $s['coupon_excluded_products'] as $product_id ) {
+					$product = wc_get_product( $product_id );
+					if ( $product ) {
+						echo '<option value="' . esc_attr( (string) $product_id ) . '" selected="selected">' . esc_html( wp_strip_all_tags( $product->get_formatted_name() ) ) . '</option>';
+					}
+				}
+				?>
+			</select>
+		<?php
+		$this->close_row();
+		echo '</div>';
+		$this->close_section();
 	}
 
 	/**
-	 * WhatsApp message card.
+	 * WhatsApp message section.
 	 *
 	 * @param array $s Settings.
 	 */
 	private function render_whatsapp( array $s ) {
+		$this->open_section( 'almostout-whatsapp', __( 'WhatsApp message template', 'almostout' ), __( 'Filled in for you when you open WhatsApp from the Due for refill page. You send it yourself.', 'almostout' ) );
+		$this->open_row( __( 'Message', 'almostout' ), 'almostout-whatsapp_message' );
 		?>
-		<section class="almostout-box" id="almostout-whatsapp">
-			<div class="almostout-card-head">
-				<?php $this->heading( __( 'WhatsApp message template', 'almostout' ), __( 'Filled in for you when you open WhatsApp from the Due for refill page. You send it yourself.', 'almostout' ) ); ?>
-			</div>
-			<label class="screen-reader-text" for="almostout-whatsapp_message"><?php esc_html_e( 'WhatsApp message template', 'almostout' ); ?></label>
 			<textarea rows="3" id="almostout-whatsapp_message" name="<?php echo esc_attr( $this->name( 'whatsapp_message' ) ); ?>" aria-describedby="almostout-placeholders"><?php echo esc_textarea( (string) $s['whatsapp_message'] ); ?></textarea>
 			<p class="almostout-placeholders almostout-muted" id="almostout-placeholders"><?php esc_html_e( 'Placeholders:', 'almostout' ); ?> <code>{first_name}</code> <code>{products}</code> <code>{reorder_link}</code> <code>{store_name}</code></p>
-		</section>
 		<?php
+		$this->close_row();
+		$this->close_section();
 	}
 
 	/**
-	 * Acquisition savings card.
+	 * Acquisition savings section.
 	 *
 	 * @param array $s Settings.
 	 */
 	private function render_savings( array $s ) {
 		$labels = self::savings_labels();
 		$any    = array( 'step' => 'any' );
-		?>
-		<section class="almostout-box" id="almostout-savings">
-			<div class="almostout-card-head">
-				<?php $this->heading( __( 'Estimated net acquisition savings', 'almostout' ), __( 'Your own figures for the estimate on the dashboard. AlmostOut never fills them in for you.', 'almostout' ) ); ?>
-			</div>
-			<?php
-			$this->number_row( $s, 'ad_cost', $labels['ad_cost'], self::currency(), __( 'What you pay in advertising, on average, to acquire one customer. Leave it blank for no estimate.', 'almostout' ), $any );
-			$this->number_row( $s, 'return_anyway_pct', $labels['return_anyway_pct'], '%', __( 'Your estimate, from 0 to 100, of how many customers would have reordered without a reminder. AlmostOut cannot measure this.', 'almostout' ), $any + array( 'max' => '100' ) );
-			$this->number_row( $s, 'cost_per_email', $labels['cost_per_email'], self::currency(), __( 'What your email service charges per email. Enter 0 if sending is free. If it is blank, messaging costs are shown as unavailable.', 'almostout' ), $any );
-			$this->number_row( $s, 'cost_per_whatsapp', $labels['cost_per_whatsapp'], self::currency(), __( 'Enter 0 if you message customers for free.', 'almostout' ), $any );
-			?>
-			<p class="almostout-formula"><?php echo esc_html( Dashboard::formula() ); ?></p>
-		</section>
-		<?php
+		$this->open_section( 'almostout-savings', __( 'Estimated net acquisition savings', 'almostout' ), __( 'Your own figures for the estimate on the dashboard. AlmostOut never fills them in for you.', 'almostout' ) );
+		$this->number_row( $s, 'ad_cost', $labels['ad_cost'], self::currency(), __( 'What you pay in advertising, on average, to acquire one customer. Leave it blank for no estimate.', 'almostout' ), $any );
+		$this->number_row( $s, 'return_anyway_pct', $labels['return_anyway_pct'], '%', __( 'Your estimate, from 0 to 100, of how many customers would have reordered without a reminder. AlmostOut cannot measure this.', 'almostout' ), $any + array( 'max' => '100' ) );
+		$this->number_row( $s, 'cost_per_email', $labels['cost_per_email'], self::currency(), __( 'What your email service charges per email. Enter 0 if sending is free. If it is blank, messaging costs are shown as unavailable.', 'almostout' ), $any );
+		$this->number_row( $s, 'cost_per_whatsapp', $labels['cost_per_whatsapp'], self::currency(), __( 'Enter 0 if you message customers for free.', 'almostout' ), $any );
+		echo '<p class="almostout-formula">' . esc_html( Dashboard::formula() ) . '</p>';
+		$this->close_section();
 	}
 
 	/**

@@ -102,7 +102,11 @@ class SettingsAndProductTest extends TestCase {
 		$html = ob_get_clean();
 		$this->assertSame( 2, substr_count( $html, '<form' ) );
 		$this->assertStringContainsString( 'class="button" form="almostout-test-form"', $html );
-		$this->assertStringContainsString( 'class="button button-primary" form="almostout-settings-form"', $html );
+		// Every section and the save button are in the one settings form.
+		$form = substr( $html, strpos( $html, 'id="almostout-settings-form"' ) );
+		$form = substr( $form, 0, strpos( $form, '</form>' ) );
+		$this->assertSame( 6, substr_count( $form, '<section' ) );
+		$this->assertStringContainsString( '<button type="submit" class="button button-primary', $form );
 		$this->assertMatchesRegularExpression( '/name="recipient" form="almostout-test-form" value="owner@example.com"/', $html );
 	}
 

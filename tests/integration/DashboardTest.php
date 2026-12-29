@@ -256,8 +256,14 @@ class DashboardTest extends TestCase {
 			return ob_get_clean();
 		};
 
+		// Nothing set up yet: the first card says how to start.
 		$html = $render();
+		$this->assertStringContainsString( '<h1>Set up your first reminder</h1>', $html );
 		$this->assertStringContainsString( 'No customers here yet', $html );
+
+		$this->make_product( array( 'refill_days' => 30 ) );
+		$html = $render();
+		$this->assertStringContainsString( '<h1>No customers are likely to run out in the next 7 days</h1>', $html );
 		$this->assertStringContainsString( 'No reminders are scheduled right now', $html );
 
 		$reminder = $this->interrupted_reminder();
@@ -278,7 +284,7 @@ class DashboardTest extends TestCase {
 		do_action( get_plugin_page_hookname( 'almostout', '' ) );
 		$html = ob_get_clean();
 		$this->assertSame( 1, substr_count( $html, '<h1>' ) );
-		$this->assertStringContainsString( '<strong aria-current="true">Last 30 days</strong>', $html );
+		$this->assertStringContainsString( ' aria-current="page">Last 30 days</a>', $html );
 	}
 
 	public function test_test_email_returns_to_the_page_it_was_sent_from() {

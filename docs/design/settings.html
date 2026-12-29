@@ -1,0 +1,70 @@
+<!-- STATE: Editing -->
+<div class="almostout-wrap">
+<header class="top"><div class="logo"><span><svg class="i" aria-hidden="true"><use href="#ao-bell"/></svg></span>AlmostOut</div><nav class="tabs" aria-label="AlmostOut"><a href="#" data-go="dash">Dashboard</a><a href="#" data-go="due">Due for refill</a><a href="#" data-go="set" aria-current="page">Settings</a></nav><div class="row" style="margin-left:auto"><a href="#" class="btn sm"><svg class="i" aria-hidden="true"><use href="#ao-book"/></svg>View documentation</a></div></header>
+<form class="set">
+<nav class="set-nav" aria-label="Settings sections"><a href="#ao-set-schedule" aria-current="true"><svg class="i" aria-hidden="true"><use href="#ao-clock"/></svg>Reminder schedule</a>
+<a href="#ao-set-consent"><svg class="i" aria-hidden="true"><use href="#ao-users"/></svg>Consent and checkout</a>
+<a href="#ao-set-coupon"><svg class="i" aria-hidden="true"><use href="#ao-tag"/></svg>Follow-up coupon</a>
+<a href="#ao-set-whatsapp"><svg class="i" aria-hidden="true"><use href="#ao-chat"/></svg>WhatsApp message</a>
+<a href="#ao-set-savings"><svg class="i" aria-hidden="true"><use href="#ao-chart"/></svg>Savings estimate</a>
+<a href="#ao-set-uninstall" class="x"><svg class="i" aria-hidden="true"><use href="#ao-trash"/></svg>Uninstall</a></nav>
+<div class="set-main"><h1>Settings</h1>
+<section id="ao-set-schedule" class="set-sec" aria-labelledby="ao-h-schedule">
+<div class="card pad"><h2 id="ao-h-schedule">Reminder schedule</h2><p class="m" style="margin-bottom:18px">When customers get their refill reminder emails. <a href="#">Edit wording in WooCommerce, Emails</a></p><div class="set-f"><label for="a1">Automatic emails</label><div><input type="checkbox" role="switch" class="sw" id="a1" checked><p class="s m">Sends reminder and follow-up emails automatically. When off, nothing is emailed automatically: send them yourself, one customer at a time, from the Due for refill page.</p></div></div><div class="set-f"><label for="a2">Remind before run-out</label><div><div class="un"><input id="a2" class="in" inputmode="decimal" value="3"><span class="m">days before they run out</span></div><p class="s m">The run-out date is the order completed date plus refill days times quantity. Set “Refill days per unit” on each product.</p></div></div><div class="set-f"><label for="a3">Combine items due within</label><div><div class="un"><input id="a3" class="in" inputmode="decimal" value="7"><span class="m">days</span></div><p class="s m">Products due close together go into one email.</p></div></div><div class="set-f"><label for="a4">Send test emails to</label><div><div class="row"><input id="a4" type="email" class="in" style="flex:1 1 200px;width:auto" value="qa_admin@example.test"><button type="submit" class="btn"><svg class="i" aria-hidden="true"><use href="#ao-mail"/></svg>Send test email</button></div><p class="s m">It is not saved, and the links in a test email do not work.</p></div></div></div>
+<!-- optional preview --><aside class="set-prev"><p class="s"><b>What customers see</b></p><div data-pv="schedule"><b style="font-size:18px;line-height:1.3">Almost out? Reorder in one tap</b><p class="s">Based on when your order arrived, you may be running low on the items below.</p><p class="s"><b>Pure Cow Ghee 500g</b>, you bought 1</p><span class="btn pri">Reorder in one tap</span></div></aside>
+</section>
+<section id="ao-set-consent" class="set-sec" aria-labelledby="ao-h-consent">
+<div class="card pad"><h2 id="ao-h-consent">Customer consent and checkout</h2><p class="m" style="margin-bottom:18px">Who gets reminders, and what customers see at checkout.</p><div class="stack" role="radiogroup" aria-label="Reminders go to" style="gap:10px;padding-bottom:18px"><label class="opt"><input type="radio" class="k" name="w" checked><span><b>Every customer, unless they unsubscribe</b><br>Shows an opt-out checkbox at checkout.</span></label><label class="opt"><input type="radio" class="k" name="w"><span><b>Only customers who tick a box at checkout</b><br>Some countries (for example in the EU and the UK) require customers to agree first, with limited exceptions for existing customers. Check what applies to your store.</span></label><p class="s m">Customers who unsubscribe never get reminder emails, in either mode. Changing this updates the reminders that are not sent yet; customers who are already overdue or were found by the past-order scan are still never emailed automatically.</p></div><div class="set-f"><label for="b1">Checkout text (opt-out)</label><div><textarea id="b1" class="in" rows="2">Do not send me refill reminders</textarea><p class="s m">Used with “Every customer”. Customers who tick this box are unsubscribed.</p></div></div><div class="set-f"><label for="b2">Checkout text (opt-in)</label><div><textarea id="b2" class="in" rows="4">Remind me by email or WhatsApp when I am almost out of what I bought, and send me occasional offers to reorder. I can unsubscribe at any time.</textarea><p class="s m">Used with “Only customers who tick a box”. The exact text is saved with each order.</p></div></div></div>
+<!-- optional preview --><aside class="set-prev"><p class="s"><b>What customers see</b></p><div data-pv="consent"><p>☐ Do not send me refill reminders</p></div></aside>
+</section>
+<section id="ao-set-coupon" class="set-sec" aria-labelledby="ao-h-coupon">
+<div class="card pad"><h2 id="ao-h-coupon">Follow-up coupon</h2><p class="m" style="margin-bottom:18px">One follow-up email with a single-use coupon, locked to the customer's email, if they still have not reordered.</p><div class="set-f"><label for="d0">Enable coupon</label><div><input type="checkbox" role="switch" class="sw" id="d0" checked></div></div><div class="set-f"><label for="d1">Discount type</label><div><select id="d1" class="in"><option>Percentage discount</option><option>Fixed discount</option></select></div></div><div class="set-f"><label for="d2">Discount</label><div><div class="un"><input id="d2" class="in" inputmode="decimal" value="10"><span class="m">% or ৳</span></div></div></div><div class="set-f"><label for="d3">Valid for</label><div><div class="un"><input id="d3" class="in" inputmode="decimal" value="7"><span class="m">days</span></div></div></div><div class="set-f"><label for="d4">Send after run-out</label><div><div class="un"><input id="d4" class="in" inputmode="decimal" value="5"><span class="m">days</span></div></div></div><div class="set-f"><label for="d5">Minimum spend</label><div><div class="un"><input id="d5" class="in" inputmode="decimal" value="0"><span class="m">৳</span></div><p class="s m">Enter 0 for none.</p></div></div><div class="set-f"><label for="d6">Excluded products</label><div><input id="d6" type="search" class="in" placeholder="Search for a product…"></div></div></div>
+<!-- optional preview --><aside class="set-prev"><p class="s"><b>What customers see</b></p><div data-pv="coupon"><b style="font-size:22px">10% off</b><p class="s">Works once, for 7 days</p></div></aside>
+</section>
+<section id="ao-set-whatsapp" class="set-sec" aria-labelledby="ao-h-whatsapp">
+<div class="card pad"><h2 id="ao-h-whatsapp">WhatsApp message template</h2><p class="m" style="margin-bottom:18px">Filled in for you when you open WhatsApp from the Due for refill page. You send it yourself.</p><div class="set-f"><label for="w1">Message</label><div><textarea id="w1" class="in" rows="6">Hi {first_name}, you may be almost out of {products} from {store_name}. You can reorder in one tap here: {reorder_link}</textarea><div class="row"><span class="s m">Placeholders</span><code>{first_name}</code><code>{products}</code><code>{reorder_link}</code><code>{store_name}</code></div></div></div></div>
+<!-- optional preview --><aside class="set-prev"><p class="s"><b>What customers see</b></p><div data-pv="whatsapp"><p>Hi Kamal, you may be almost out of Coffee Beans 250g from My site. You can reorder in one tap here: (reorder link)</p></div></aside>
+</section>
+<section id="ao-set-savings" class="set-sec solo" aria-labelledby="ao-h-savings">
+<div class="card pad"><h2 id="ao-h-savings">Estimated net acquisition savings</h2><p class="m" style="margin-bottom:18px">Your own figures for the estimate on the dashboard. AlmostOut never fills them in for you.</p><div class="set-f"><label for="e1">Average customer acquisition cost (CAC)</label><div><div class="un"><input id="e1" class="in" inputmode="decimal" value="200"><span class="m">৳</span></div><p class="s m">What you pay in advertising, on average, to acquire one customer. Leave it blank for no estimate.</p></div></div><div class="set-f"><label for="e2">Estimated organic reorder rate</label><div><div class="un"><input id="e2" class="in" inputmode="decimal" value="25"><span class="m">%</span></div><p class="s m">Your estimate, from 0 to 100, of how many customers would have reordered without a reminder. AlmostOut cannot measure this.</p></div></div><div class="set-f"><label for="e3">Cost per email</label><div><div class="un"><input id="e3" class="in" inputmode="decimal" value=""><span class="m">৳</span></div><p class="s m">What your email service charges per email. Enter 0 if sending is free. If it is blank, messaging costs are shown as unavailable.</p></div></div><div class="set-f"><label for="e4">Cost per WhatsApp message</label><div><div class="un"><input id="e4" class="in" inputmode="decimal" value=""><span class="m">৳</span></div><p class="s m">Enter 0 if you message customers for free.</p></div></div><p class="fm" style="margin-top:18px">Estimated net acquisition savings = (reminder-attributed orders × (1 − organic reorder rate) × average customer acquisition cost) − redeemed coupon discounts − messaging costs</p></div>
+</section>
+<section id="ao-set-uninstall" class="set-sec solo" aria-labelledby="ao-h-uninstall">
+<div class="card pad"><h2 id="ao-h-uninstall">Uninstall and data cleanup</h2><p class="m" style="margin-bottom:18px">What happens to your data if you delete the plugin.</p><label class="opt x"><input type="checkbox" class="k"><span><b>Delete data on uninstall</b><br>When ticked, deleting the plugin also deletes its reminders, contacts, statistics and settings, the refill days on products and the AlmostOut coupons. Orders are never changed.</span></label></div>
+</section>
+<div class="set-save"><span class="s m">Saves all sections</span><button type="submit" class="btn pri lg">Save changes</button></div></div>
+</form>
+</div>
+<script>
+(function () {
+  var form = document.querySelector('.almostout-wrap .set');
+  if (!form) return;
+  var links = form.querySelectorAll('.set-nav a');
+  function show(id) {
+    var target = document.getElementById(id);
+    if (!target || !target.classList.contains('set-sec')) return;
+    form.querySelectorAll('.set-sec').forEach(function (s) { s.hidden = s !== target; });
+    links.forEach(function (a) {
+      if (a.hash === '#' + id) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+    });
+  }
+  links.forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      show(a.hash.slice(1));
+      try { history.replaceState(null, '', a.hash); } catch (err) {}
+    });
+  });
+  form.addEventListener('invalid', function (e) {
+    var s = e.target.closest('.set-sec');
+    if (s && s.hidden) show(s.id);
+  }, true);
+  show(links[0].hash.slice(1));
+  if (location.hash) show(location.hash.slice(1));
+})();
+</script>
+
+<!-- STATE: After saving -->
+<div class="almostout-wrap">
+<div class="note green"><svg class="i" aria-hidden="true"><use href="#ao-check"/></svg><div class="g">Settings saved.</div></div>
+</div>

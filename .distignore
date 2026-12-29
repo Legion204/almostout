@@ -12,3 +12,5 @@ phpunit.xml.dist
 README.md
 .gitattributes
 QA-REPORT.md
+docs
+CLAUDE.md

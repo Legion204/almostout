@@ -56,32 +56,31 @@ final class RefillFields {
 		$value = $product_object instanceof \WC_Product ? $product_object->get_meta( self::META_KEY, true ) : '';
 
 		?>
-		<div class="options_group almostout">
-			<div class="almostout-refill">
-				<p class="almostout-refill-title"><?php echo Ui::icon( 'bell' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?><?php esc_html_e( 'AlmostOut', 'almostout' ); ?></p>
-				<?php
-				woocommerce_wp_text_input(
-					array(
-						'id'                => 'almostout_refill_days',
-						'value'             => RefillDays::parse( $value ),
-						'label'             => __( 'Refill days per unit', 'almostout' ),
-						'placeholder'       => __( 'Off', 'almostout' ),
-						'description'       => __( 'days', 'almostout' ),
-						'type'              => 'number',
-						'custom_attributes' => array(
-							'min'              => '0',
-							'max'              => '3650',
-							'step'             => '1',
-							'aria-describedby' => 'almostout-refill-help',
-						),
-					)
-				);
-				?>
-				<div class="almostout-refill-help" id="almostout-refill-help">
-					<?php esc_html_e( 'How long 1 unit usually lasts the customer, for example 30 for a monthly jar. Run-out date = completed date + (refill days × quantity). Leave blank to never send reminders for this product.', 'almostout' ); ?>
-					<span class="show_if_variable"><?php esc_html_e( 'This is the default for all variations. A variation can set its own on the Variations tab.', 'almostout' ); ?></span>
-				</div>
-			</div>
+		<div class="options_group almostout-wrap">
+			<?php
+			woocommerce_wp_text_input(
+				array(
+					'id'                => 'almostout_refill_days',
+					'value'             => RefillDays::parse( $value ),
+					'label'             => __( 'Refill days per unit', 'almostout' ),
+					'placeholder'       => __( 'Off', 'almostout' ),
+					'description'       => __( 'days', 'almostout' ),
+					'type'              => 'number',
+					'style'             => 'width:90px;',
+					'custom_attributes' => array(
+						'min'              => '0',
+						'max'              => '3650',
+						'step'             => '1',
+						'aria-describedby' => 'almostout-refill-help',
+					),
+				)
+			);
+			?>
+			<p class="form-field almostout-refill-help" id="almostout-refill-help">
+				<?php esc_html_e( 'How long 1 unit usually lasts the customer, for example 30 for a monthly jar. Leave blank to never send reminders for this product.', 'almostout' ); ?>
+				<span class="show_if_variable"><?php esc_html_e( 'This is the default for all variations. A variation can set its own on the Variations tab.', 'almostout' ); ?></span>
+				<span class="almostout-refill-formula"><strong><?php esc_html_e( 'AlmostOut:', 'almostout' ); ?></strong> <?php esc_html_e( 'run-out date = completed date + (refill days × quantity)', 'almostout' ); ?></span>
+			</p>
 		</div>
 		<?php
 	}
@@ -110,6 +109,11 @@ final class RefillFields {
 	public function render_variation_field( $loop, $variation_data, $variation ) {
 		$product = wc_get_product( $variation->ID );
 		$value   = $product ? RefillDays::parse( $product->get_meta( self::META_KEY, true ) ) : '';
+		$default = $product ? self::for_product( $product->get_parent_id() ) : 0;
+		$help    = $default
+			/* translators: %s: number of days */
+			? sprintf( _n( 'AlmostOut: leave blank to use the product default of %s day. 0 turns reminders off for this variation.', 'AlmostOut: leave blank to use the product default of %s days. 0 turns reminders off for this variation.', $default, 'almostout' ), number_format_i18n( $default ) )
+			: __( 'AlmostOut: how many days one unit of this variation lasts the customer. Leave blank for no reminders: the product has no default.', 'almostout' );
 
 		woocommerce_wp_text_input(
 			array(
@@ -117,9 +121,8 @@ final class RefillFields {
 				'name'              => 'almostout_refill_days[' . $loop . ']',
 				'value'             => $value,
 				'label'             => __( 'Refill days per unit', 'almostout' ),
-				'placeholder'       => __( 'Same as parent', 'almostout' ),
-				'desc_tip'          => true,
-				'description'       => __( 'AlmostOut: how many days one unit of this variation lasts the customer. Blank uses the parent product value; 0 turns reminders off for this variation.', 'almostout' ),
+				'placeholder'       => $default ? (string) $default : __( 'Off', 'almostout' ),
+				'description'       => $help,
 				'type'              => 'number',
 				'wrapper_class'     => 'form-row form-row-full',
 				'custom_attributes' => array(

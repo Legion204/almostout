@@ -22,7 +22,7 @@ test( 'the estimate goes from setup to a full breakdown', async ( { admin, shot 
 	const results = admin.locator( '#almostout-results' );
 	const row = ( name: string | RegExp ) => results.getByRole( 'row', { name } ).getByRole( 'cell' );
 	const fill = async ( values: Record<string, string> ) => {
-		await admin.goto( '/wp-admin/admin.php?page=almostout-settings' );
+		await admin.goto( '/wp-admin/admin.php?page=almostout-settings#almostout-savings' );
 		for ( const [ key, value ] of Object.entries( values ) ) {
 			await admin.locator( `#almostout-${ key }` ).fill( value );
 		}
@@ -52,6 +52,7 @@ test( 'the estimate goes from setup to a full breakdown', async ( { admin, shot 
 	await admin.goto( '/wp-admin/admin.php?page=almostout&period=all' );
 	await expect( results.getByRole( 'heading', { level: 3 } ) ).toHaveText( /Estimated net acquisition savings\s+All time/ );
 	await expect( results.locator( '.almostout-estimate-value' ) ).toContainText( '530' );
+	await results.getByText( 'Show the orders behind it' ).first().click();
 	await expect( row( /Estimated organic reorders \(25%\)/ ) ).toHaveText( '1' );
 	await expect( row( 'Estimated incremental orders' ) ).toHaveText( '3' );
 	await expect( results.locator( '.almostout-formula' ) ).toBeHidden();
@@ -80,10 +81,29 @@ test( 'the estimate goes from setup to a full breakdown', async ( { admin, shot 
 
 test( 'an invalid figure is refused by the server and the saved one is kept', async ( { admin } ) => {
 	php( `\\AlmostOut\\Settings::update( array( 'ad_cost' => 200, 'return_anyway_pct' => 25 ) ); echo wp_json_encode( 1 );` );
-	await admin.goto( '/wp-admin/admin.php?page=almostout-settings' );
+	await admin.goto( '/wp-admin/admin.php?page=almostout-settings#almostout-savings' );
 	await admin.locator( '#almostout-settings-form' ).evaluate( ( f ) => f.setAttribute( 'novalidate', '' ) );
 	await admin.locator( '#almostout-return_anyway_pct' ).fill( '150' );
 	await admin.getByRole( 'button', { name: 'Save changes' } ).first().click();
 	await expect( admin.locator( '.notice-error' ) ).toContainText( 'must be a number from 0 to 100' );
 	await expect( admin.locator( '#almostout-return_anyway_pct' ) ).toHaveValue( '25' );
+} );
+
+test( 'settings sections: a wrong figure in a hidden one is shown, and saving returns to the section in use', async ( { admin } ) => {
+	await admin.goto( '/wp-admin/admin.php?page=almostout-settings#almostout-savings' );
+	const savings = admin.locator( '#almostout-savings' );
+	const nav = admin.getByRole( 'navigation', { name: 'Settings sections' } );
+	await admin.locator( '#almostout-return_anyway_pct' ).fill( '150' );
+	await nav.getByRole( 'link', { name: 'Follow-up coupon' } ).click();
+	await expect( savings ).toBeHidden();
+	await admin.getByRole( 'button', { name: 'Save changes' } ).click();
+	await expect( savings ).toBeVisible();
+	await expect( admin.locator( '#almostout-return_anyway_pct' ) ).toBeFocused();
+
+	await admin.locator( '#almostout-return_anyway_pct' ).fill( '35' );
+	await nav.getByRole( 'link', { name: 'Follow-up coupon' } ).click();
+	await admin.getByRole( 'button', { name: 'Save changes' } ).click();
+	await expect( admin.locator( '.notice-success' ) ).toContainText( 'Settings saved.' );
+	await expect( admin.locator( '#almostout-followup' ) ).toBeVisible();
+	await expect( admin.locator( '#almostout-return_anyway_pct' ) ).toHaveValue( '35' );
 } );

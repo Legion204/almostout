@@ -38,7 +38,7 @@ test( 'manual send, out of stock handling, WhatsApp message and unsubscribe', as
 		const mails = mailsTo( email );
 		expect( mails ).toHaveLength( 1 );
 		expect( mails[ 0 ].message ).toContain( productName );
-		expect( mails[ 0 ].message ).toMatch( /<td[^>]*>\s*2\s*<\/td>/ ); // Quantity bought.
+		expect( mails[ 0 ].message ).toContain( 'You bought 2' );
 		expect( stateFor( email ).reminders[ 0 ].reminder_state ).toBe( 'sent' );
 		await admin.goto( due );
 		await expect( row().getByRole( 'button', { name: 'Send email now' } ) ).toHaveCount( 0 );

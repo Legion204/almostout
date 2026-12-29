@@ -73,7 +73,7 @@ class EmailAndHistoryTest extends QaTestCase {
 		// List-Unsubscribe headers are only kept over SMTP (covered by SenderTest and the e2e journey).
 		$this->assertMatchesRegularExpression( '/href="[^"]+almostout_unsubscribe=[A-Za-z0-9_-]{43}"/', $mail['body'] );
 		$this->assertStringContainsString( 'Pure Ghee 500g', $mail['body'] );
-		$this->assertMatchesRegularExpression( '/<td[^>]*>\s*2\s*<\/td>/', $mail['body'], 'quantity bought' );
+		$this->assertStringContainsString( 'You bought 2', $mail['body'], 'quantity bought' );
 		$this->assertStringContainsString( 'Reorder in one tap', $mail['body'] );
 		$this->assertStringNotContainsString( '{first_name}', $mail['body'] );
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared page header.
+ * Frame of the AlmostOut pages: top bar with tabs, title and page area.
  *
  * @package AlmostOut
  */
@@ -10,58 +10,86 @@ namespace AlmostOut\Admin;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Prints the plugin icon, title and header actions. The AlmostOut submenu links the pages.
+ * Every AlmostOut page starts with open() and ends with close().
  */
 final class Header {
 
 	/**
-	 * Print the header. WordPress moves admin notices below the hr.
+	 * Start a page.
+	 *
+	 * The hr marks where WordPress moves admin notices, so they appear under the title.
 	 *
 	 * @param string      $title    Page title.
-	 * @param string      $subtitle Line under the title, or empty for the default.
-	 * @param string      $icon     Dashicon name.
-	 * @param string|null $actions  Escaped HTML for the right side, or null for the default.
+	 * @param string|null $subtitle Line under the title. Default: what the plugin does. Null for none.
+	 * @param string|null $actions  Escaped HTML for the end of the top bar. Null for the documentation link.
+	 * @param string      $status   Escaped HTML beside the title, such as a badge.
+	 * @param string      $classes  Extra classes of the wrapper.
+	 * @param string      $back     Escaped HTML of the link back to the page above, or empty.
+	 * @param string      $side     Escaped HTML beside the page area, or empty. Then call close( true ).
 	 */
-	public static function render( $title, $subtitle = '', $icon = 'bell', $actions = null ) {
+	public static function open( $title, $subtitle = '', $actions = null, $status = '', $classes = '', $back = '', $side = '' ) {
 		?>
-		<div class="almostout-header">
-			<div class="almostout-header-brand">
-				<span class="almostout-header-icon"><?php echo Ui::icon( $icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?></span>
-				<div>
-					<h1><?php echo esc_html( $title ); ?></h1>
-					<p><?php echo esc_html( '' !== $subtitle ? $subtitle : __( 'Customer reorder reminders', 'almostout' ) ); ?></p>
+		<div class="<?php echo esc_attr( trim( 'wrap almostout-wrap ' . $classes ) ); ?>">
+			<?php include ALMOSTOUT_DIR . 'assets/icons.svg'; // The icon shapes, once per page; Ui::icon() refers to them. ?>
+			<div class="ao-top">
+				<div class="ao-logo"><img src="<?php echo esc_url( ALMOSTOUT_URL . 'assets/images/almostout-icon.svg' ); ?>" alt="" width="30" height="30"><?php esc_html_e( 'AlmostOut', 'almostout' ); ?></div>
+				<?php self::tabs(); ?>
+				<div class="ao-top-actions"><?php echo null === $actions ? self::documentation_link() : $actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller. ?></div>
+			</div>
+			<?php echo '' !== $side ? '<div class="ao-set">' . $side : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller. ?>
+			<div class="ao-page">
+				<?php if ( '' !== $back ) : ?>
+					<p class="ao-back"><?php echo $back; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller. ?></p>
+				<?php endif; ?>
+				<?php if ( '' !== $title ) : ?>
+				<div class="ao-title">
+					<div>
+						<h1><?php echo esc_html( $title ); ?></h1>
+						<?php if ( null !== $subtitle ) : ?>
+							<p><?php echo esc_html( '' !== $subtitle ? $subtitle : __( 'Customer reorder reminders', 'almostout' ) ); ?></p>
+						<?php endif; ?>
+					</div>
+					<?php echo $status; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller. ?>
 				</div>
-			</div>
-			<div class="almostout-header-actions">
-				<?php
-				if ( null !== $actions ) {
-					echo $actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller.
-				} else {
-					self::default_actions();
-				}
-				?>
-			</div>
-		</div>
-		<hr class="wp-header-end">
+				<?php endif; ?>
+				<hr class="wp-header-end">
 		<?php
 	}
 
 	/**
-	 * Documentation link and WooCommerce status.
+	 * End the page started by open().
+	 *
+	 * @param bool $side Whether open() got something to print beside the page area.
 	 */
-	private static function default_actions() {
-		?>
-				<a class="button" href="<?php echo esc_url( ALMOSTOUT_URL . 'readme.txt' ); ?>" target="_blank">
-					<?php echo Ui::icon( 'book' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?>
-					<?php esc_html_e( 'View documentation', 'almostout' ); ?>
-					<span class="screen-reader-text"><?php esc_html_e( '(opens in a new tab)', 'almostout' ); ?></span>
-				</a>
-				<?php if ( class_exists( 'WooCommerce' ) ) : ?>
-					<span class="almostout-connected">
-						<?php echo Ui::icon( 'yes-alt' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icon(). ?>
-						<?php esc_html_e( 'WooCommerce connected', 'almostout' ); ?>
-					</span>
-				<?php endif; ?>
-		<?php
+	public static function close( $side = false ) {
+		echo $side ? '</div></div></div>' : '</div></div>';
+	}
+
+	/**
+	 * Links to the AlmostOut pages. The customer and consent pages belong to Due for refill.
+	 */
+	private static function tabs() {
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen check.
+		$tabs = array(
+			Menu::SLUG         => __( 'Dashboard', 'almostout' ),
+			DuePage::SLUG      => __( 'Due for refill', 'almostout' ),
+			SettingsPage::SLUG => __( 'Settings', 'almostout' ),
+		);
+		echo '<nav class="ao-tabs" aria-label="' . esc_attr__( 'AlmostOut', 'almostout' ) . '">';
+		foreach ( $tabs as $slug => $label ) {
+			echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . $slug ) ) . '"' . ( $slug === $page ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a>';
+		}
+		echo '</nav>';
+	}
+
+	/**
+	 * Link to the documentation.
+	 *
+	 * @param string $classes Link classes.
+	 * @return string Escaped HTML.
+	 */
+	public static function documentation_link( $classes = 'button button-small' ) {
+		return '<a class="' . esc_attr( $classes ) . '" href="' . esc_url( ALMOSTOUT_URL . 'readme.txt' ) . '" target="_blank">' . Ui::icon( 'book' ) . esc_html__( 'View documentation', 'almostout' )
+			. ' <span class="screen-reader-text">' . esc_html__( '(opens in a new tab)', 'almostout' ) . '</span></a>';
 	}
 }
