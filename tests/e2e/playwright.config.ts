@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { ARTIFACTS, BASE } from './helpers/sandbox';
 
 /**
  * AlmostOut browser tests. They run ONLY against the isolated sandbox
@@ -6,7 +7,7 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
 	testDir: './specs',
-	outputDir: './.artifacts/test-results',
+	outputDir: `${ ARTIFACTS }/test-results`,
 	globalSetup: './helpers/global-setup.ts',
 	fullyParallel: false,
 	workers: 1, // The scenarios share one store and run background jobs: keep them in order.
@@ -15,11 +16,11 @@ export default defineConfig({
 	retries: 0,
 	reporter: [
 		[ 'list' ],
-		[ 'html', { outputFolder: './.artifacts/html-report', open: 'never' } ],
-		[ 'json', { outputFile: './.artifacts/results.json' } ],
+		[ 'html', { outputFolder: `${ ARTIFACTS }/html-report`, open: 'never' } ],
+		[ 'json', { outputFile: `${ ARTIFACTS }/results.json` } ],
 	],
 	use: {
-		baseURL: 'http://127.0.0.1:8890',
+		baseURL: BASE,
 		channel: 'chrome', // The system Google Chrome: no browser download needed.
 		headless: true,
 		viewport: { width: 1400, height: 1000 },

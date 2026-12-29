@@ -27,6 +27,7 @@ It is about the customer's supply, never your stock levels.
 **Features**
 
 * Refill days per product, with a per-variation override.
+* Set refill days for many products at once with Bulk edit, or for one with Quick edit. The product list shows them in a column.
 * Choose who gets reminders: every customer unless they unsubscribe (default), or only customers who tick a box at checkout to agree. Works with classic and block checkout.
 * Reminder email sent through WooCommerce, so it uses your email design. Products due around the same time are combined into one email.
 * Checks before every send: the order is still valid, the customer has not reordered, and the products are in stock.

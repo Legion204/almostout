@@ -390,6 +390,10 @@
 .almostout-wrap .almostout-refill-formula { display: block; margin-top: 6px; }
 .almostout-wrap .almostout-refill-formula strong { color: var(--ao-primary); }
 
+/* Refill days in WooCommerce's product list, outside our own wrapper */
+.wp-list-table .column-almostout_refill_days { width: 11ch; }
+.inline-edit-row .almostout-bulk-help { clear: both; margin: 0; padding: 0; }
+
 @media screen and (max-width: 782px) {
 	.wrap.almostout-wrap { min-height: calc(100vh - 111px); margin-inline-start: -10px; }
 }

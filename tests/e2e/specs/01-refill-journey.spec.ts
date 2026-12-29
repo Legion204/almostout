@@ -6,7 +6,7 @@
  *   4. trigger the reminder                    8. verify the original reminder is cancelled
  */
 import { test, expect } from '../helpers/fixtures';
-import { createProduct, mailsTo, runJobs, stateFor, uniqueEmail, php, Mail } from '../helpers/sandbox';
+import { BASE, createProduct, mailsTo, runJobs, stateFor, uniqueEmail, php, Mail } from '../helpers/sandbox';
 import { addToCartFromProductPage, createCustomer, login, placeOrder, runScheduledActionFromAdmin, setOrderStatus, setRefillDays } from '../helpers/store';
 
 test.describe.configure( { mode: 'serial' } );
@@ -89,7 +89,7 @@ test( 'refill journey: reminder, email, reorder link, second order cancels the r
 		reminderMail = mails[ 0 ];
 		expect( reminderMail.subject ).toBe( `Rahima, running low on ${ productName }?` );
 		expect( reminderMail.headers.join( '\n' ) ).toMatch( /Content-Type: text\/html/i );
-		expect( reminderMail.headers.join( '\n' ) ).toMatch( /List-Unsubscribe: <http:\/\/127\.0\.0\.1:8890\/\?almostout_unsubscribe=[A-Za-z0-9_-]{43}>/ );
+		expect( reminderMail.headers.join( '\n' ) ).toMatch( new RegExp( `List-Unsubscribe: <${ BASE }/\\?almostout_unsubscribe=[A-Za-z0-9_-]{43}>` ) );
 		expect( reminderMail.headers.join( '\n' ) ).toMatch( /List-Unsubscribe-Post: List-Unsubscribe=One-Click/ );
 
 		const mailPage = await newGuest();
@@ -97,7 +97,7 @@ test( 'refill journey: reminder, email, reorder link, second order cancels the r
 		await expect( mailPage.locator( 'body' ) ).toContainText( 'Almost out? Reorder in one tap' );
 		await expect( mailPage.locator( 'table' ).filter( { hasText: 'You bought 1' } ).last() ).toContainText( productName );
 		const reorder = mailPage.getByRole( 'link', { name: 'Reorder in one tap' } );
-		await expect( reorder ).toHaveAttribute( 'href', /^http:\/\/127\.0\.0\.1:8890\/\?almostout_reorder=[A-Za-z0-9_-]{43}$/ );
+		await expect( reorder ).toHaveAttribute( 'href', new RegExp( `^${ BASE }/\\?almostout_reorder=[A-Za-z0-9_-]{43}$` ) );
 		await expect( mailPage.getByRole( 'link', { name: 'Unsubscribe from reminders' } ) ).toHaveAttribute( 'href', /almostout_unsubscribe=/ );
 		await expect( mailPage.locator( 'body' ) ).toContainText( 'You are getting this because you ordered these products from us.' );
 		await expect( mailPage.locator( 'body' ) ).not.toContainText( /\{first_name\}|\{products\}/ );

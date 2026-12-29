@@ -93,12 +93,17 @@ final class Menu {
 	}
 
 	/**
-	 * Enqueue admin assets on our pages, and the styles for the refill days field on the product screen.
+	 * Enqueue admin assets on our pages, and what the refill days need on the product screen and in the product list.
 	 *
 	 * @param string $hook Hook suffix.
 	 */
 	public function enqueue( $hook ) {
-		$screen     = get_current_screen();
+		$screen = get_current_screen();
+		if ( $screen && 'edit-product' === $screen->id ) {
+			wp_enqueue_script( 'almostout-products', ALMOSTOUT_URL . 'assets/products.js', array( 'inline-edit-post' ), ALMOSTOUT_VERSION . '.' . filemtime( ALMOSTOUT_DIR . 'assets/products.js' ), true );
+			wp_enqueue_style( 'almostout-admin', ALMOSTOUT_URL . 'assets/admin.css', array(), ALMOSTOUT_VERSION . '.' . filemtime( ALMOSTOUT_DIR . 'assets/admin.css' ) );
+			return;
+		}
 		$is_product = $screen && 'post' === $screen->base && 'product' === $screen->post_type;
 		if ( ! $is_product && ! $this->is_our_screen( $hook ) ) {
 			return;

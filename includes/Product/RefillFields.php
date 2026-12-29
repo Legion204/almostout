@@ -96,7 +96,7 @@ final class RefillFields {
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by WooCommerce (woocommerce_meta_nonce) before this hook.
 		$raw = isset( $_POST['almostout_refill_days'] ) ? sanitize_text_field( wp_unslash( $_POST['almostout_refill_days'] ) ) : '';
-		$this->apply( $product, RefillDays::parse( $raw ), false );
+		self::apply( $product, RefillDays::parse( $raw ), false );
 	}
 
 	/**
@@ -146,7 +146,7 @@ final class RefillFields {
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by WooCommerce (save-variations) before this hook.
 		$raw = isset( $_POST['almostout_refill_days'][ $i ] ) ? sanitize_text_field( wp_unslash( $_POST['almostout_refill_days'][ $i ] ) ) : '';
-		$this->apply( $variation, RefillDays::parse( $raw ), true );
+		self::apply( $variation, RefillDays::parse( $raw ), true );
 	}
 
 	/**
@@ -157,7 +157,7 @@ final class RefillFields {
 	 * @param string|int  $value       Parsed value.
 	 * @param bool        $is_variation Whether this is a variation.
 	 */
-	private function apply( $product, $value, $is_variation ) {
+	public static function apply( $product, $value, $is_variation ) {
 		if ( '' === $value || ( ! $is_variation && 0 === $value ) ) {
 			$product->delete_meta_data( self::META_KEY );
 		} else {

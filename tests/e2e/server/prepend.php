@@ -45,7 +45,7 @@ define( 'DISABLE_WP_CRON', true );
 define( 'WP_HTTP_BLOCK_EXTERNAL', true );
 
 // Collect PHP notices/warnings raised by the plugin during browser tests.
-define( 'ALMOSTOUT_E2E_ARTIFACTS', dirname( __DIR__ ) . '/.artifacts' );
+define( 'ALMOSTOUT_E2E_ARTIFACTS', dirname( __DIR__ ) . '/.artifacts' . ( 8890 === $almostout_e2e_port ? '' : '/' . $almostout_e2e_port ) );
 define( 'WP_DEBUG', true );
 define( 'WP_DEBUG_DISPLAY', false );
 define( 'WP_DEBUG_LOG', ALMOSTOUT_E2E_ARTIFACTS . '/debug.log' );

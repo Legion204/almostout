@@ -9,6 +9,8 @@
 #   tests/e2e/bin/sandbox.sh start    # start the sandbox server (http://127.0.0.1:8890)
 #   tests/e2e/bin/sandbox.sh stop     # stop it
 #   tests/e2e/bin/sandbox.sh wp ...   # WP-CLI against the sandbox
+#   ALMOSTOUT_E2E_PORT=8891 ALMOSTOUT_E2E_DB=wordpress_almostout_2_e2e tests/e2e/bin/sandbox.sh create
+#                                     # a second sandbox, to run half of the specs beside the first
 #   tests/e2e/bin/sandbox.sh destroy  # stop the server and drop the sandbox DB
 set -euo pipefail
 
@@ -17,8 +19,9 @@ E2E="$(dirname "$HERE")"
 WP_ROOT="$(cd "$E2E/../../../../.." && pwd)"
 PREPEND="$E2E/server/prepend.php"
 ROUTER="$E2E/server/router.php"
-ART="$E2E/.artifacts"
 PORT="${ALMOSTOUT_E2E_PORT:-8890}"
+ART="$E2E/.artifacts"
+[[ "$PORT" == 8890 ]] || ART="$ART/$PORT"
 E2E_DB="${ALMOSTOUT_E2E_DB:-wordpress_almostout_e2e}"
 export ALMOSTOUT_E2E_DB="$E2E_DB" ALMOSTOUT_E2E_PORT="$PORT"
 
@@ -126,5 +129,5 @@ case "${1:-}" in
 	stop) stop ;;
 	destroy) destroy ;;
 	wp) shift; sandbox_wp "$@" ;;
-	*) sed -n '2,13p' "$0"; exit 1 ;;
+	*) sed -n '2,15p' "$0"; exit 1 ;;
 esac

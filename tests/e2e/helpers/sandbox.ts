@@ -6,9 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const E2E_DIR = path.resolve( __dirname, '..' );
-export const BASE = 'http://127.0.0.1:8890';
-export const SANDBOX_DB = 'wordpress_almostout_e2e';
-export const ARTIFACTS = path.join( E2E_DIR, '.artifacts' );
+// A second sandbox (another ALMOSTOUT_E2E_PORT and ALMOSTOUT_E2E_DB) can run beside the first one.
+const PORT = process.env.ALMOSTOUT_E2E_PORT || '8890';
+export const BASE = `http://127.0.0.1:${ PORT }`;
+export const SANDBOX_DB = process.env.ALMOSTOUT_E2E_DB || 'wordpress_almostout_e2e';
+export const ARTIFACTS = path.join( E2E_DIR, '.artifacts', '8890' === PORT ? '' : PORT );
 export const MAIL_DIR = path.join( ARTIFACTS, 'mail' );
 export const SHOTS = path.join( ARTIFACTS, 'screenshots' );
 export const ADMIN = { user: 'qa_admin', pass: 'qa-admin-pass' };

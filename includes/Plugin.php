@@ -38,6 +38,7 @@ final class Plugin {
 		Install::maybe_upgrade();
 
 		( new Product\RefillFields() )->register();
+		( new Product\RefillList() )->register();
 		( new Checkout\Consent() )->register();
 		Scheduler::instance()->register();
 		( new Sender() )->register();

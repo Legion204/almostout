@@ -76,7 +76,7 @@ To update, build a new zip from the latest code and upload it again. WordPress o
 
 Open **AlmostOut → Dashboard** and follow the setup checklist:
 
-1. **Set refill days on your products.** Edit a product; the field is on the **General** tab, and on each variation. Products without refill days never get reminders, so nothing is emailed until you do this.
+1. **Set refill days on your products.** Edit a product; the field is on the **General** tab, and on each variation. To set many at once, tick them in the product list and choose **Bulk actions → Edit**; **Quick edit** sets one. A **Refill days** column shows the result. Products without refill days never get reminders, so nothing is emailed until you do this.
 2. **Turn on the reminder email** under **WooCommerce → Settings → Emails → AlmostOut: refill reminder**.
 3. **Send yourself a test email** from the dashboard, or to any address from **AlmostOut → Settings**. If it does not arrive, your site cannot send email yet. Install an SMTP plugin or ask your host.
 4. Optional: **enter your average acquisition cost and organic reorder rate** to see the savings estimate.

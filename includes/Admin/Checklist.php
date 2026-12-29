@@ -80,7 +80,7 @@ final class Checklist {
 				'done'     => self::has_refill_products(),
 				'optional' => false,
 				'label'    => __( 'Set refill days on products', 'almostout' ),
-				'help'     => __( 'Products without refill days never get reminders.', 'almostout' ),
+				'help'     => __( 'Products without refill days never get reminders. To set many at once, tick them in the product list and choose Bulk actions → Edit.', 'almostout' ),
 				'url'      => admin_url( 'edit.php?post_type=product' ),
 				'link'     => __( 'Go to products', 'almostout' ),
 			),
