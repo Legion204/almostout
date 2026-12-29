@@ -63,6 +63,7 @@ class SettingsAndProductTest extends TestCase {
 					'optout_text'              => 'No <3 thanks',
 					'followup_enabled'         => $on,
 					'followup_days_after'      => 6,
+					'coupon_prefix'            => 'MY-SHOP',
 					'coupon_type'              => 'fixed_cart',
 					'coupon_amount'            => 12.5,
 					'coupon_expiry_days'       => 8,
@@ -154,6 +155,30 @@ class SettingsAndProductTest extends TestCase {
 
 		$out = Settings::sanitize( array( 'ad_cost' => '0' ) );
 		$this->assertSame( 0.0, $out['ad_cost'], 'Explicit 0 is a real value' );
+	}
+
+	public function test_coupon_prefix_is_cleaned_or_refused() {
+		foreach ( array( 'ghee' => 'GHEE', ' My  shop- ' => 'MY-SHOP', '' => 'ALMOSTOUT', 'A2' => 'A2' ) as $raw => $clean ) {
+			$this->assertSame( $clean, Settings::coupon_prefix( $raw ), $raw );
+		}
+		foreach ( array( 'SAVE%', 'ঘি', '<b>x</b>', '-', str_repeat( 'A', 21 ) ) as $bad ) {
+			$this->assertNull( Settings::coupon_prefix( $bad ), $bad );
+		}
+
+		// Through the form: a refused prefix keeps the saved one, says so and opens its section.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		Settings::update( array( 'coupon_prefix' => 'GHEE' ) );
+		$page = new \AlmostOut\Admin\SettingsPage();
+		$out  = $page->sanitize( array( 'coupon_prefix' => 'SAVE%', 'coupon_amount' => '20' ) );
+		$this->assertSame( 'GHEE', $out['coupon_prefix'] );
+		$this->assertEquals( 20, $out['coupon_amount'] );
+		ob_start();
+		$page->render();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'data-almostout-show="almostout-followup"', $html );
+		$this->assertStringContainsString( 'letters A to Z', $html );
+		$this->assertStringContainsString( 'GHEE-7KQ2M9XP', $html );
+		$GLOBALS['wp_settings_errors'] = array();
 	}
 
 	public function test_savings_numbers_are_read_exactly_or_not_at_all() {

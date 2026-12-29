@@ -107,3 +107,24 @@ test( 'settings sections: a wrong figure in a hidden one is shown, and saving re
 	await expect( admin.locator( '#almostout-followup' ) ).toBeVisible();
 	await expect( admin.locator( '#almostout-return_anyway_pct' ) ).toHaveValue( '35' );
 } );
+
+test( 'the start of coupon codes can be changed, and an unusable one is refused', async ( { admin } ) => {
+	const field = admin.getByLabel( 'Coupon code starts with' );
+	await admin.goto( '/wp-admin/admin.php?page=almostout-settings#almostout-followup' );
+	await field.fill( 'my shop' );
+	await field.press( 'Enter' );
+	await expect( admin.locator( '.notice-success' ) ).toContainText( 'Settings saved.' );
+	await expect( field ).toBeVisible();
+	await expect( field ).toHaveValue( 'MY-SHOP' );
+	await expect( admin.locator( '#almostout-coupon_prefix-help' ) ).toContainText( 'MY-SHOP-7KQ2M9XP' );
+
+	await field.fill( 'SAVE%' );
+	await field.press( 'Enter' );
+	await expect( admin.locator( '.notice-error' ) ).toContainText( 'letters A to Z' );
+	await expect( field ).toBeVisible();
+	await expect( field ).toHaveValue( 'MY-SHOP' );
+
+	await field.fill( '' );
+	await field.press( 'Enter' );
+	await expect( field ).toHaveValue( 'ALMOSTOUT' );
+} );

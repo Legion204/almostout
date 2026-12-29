@@ -153,7 +153,9 @@ final class Sender {
 		}
 
 		try {
-			$sent = $email->trigger( $this->build_data( $reminder, $contact, $check['sendable'], Links::CHANNEL_REMINDER ) );
+			$data   = $this->build_data( $reminder, $contact, $check['sendable'], Links::CHANNEL_REMINDER );
+			$coupon = Coupons::personal_for( $reminder );
+			$sent   = $email->trigger( $coupon ? array_merge( $data, self::coupon_data( $coupon ) ) : $data );
 		} catch ( \Throwable $e ) {
 			$sent = false;
 		}
@@ -257,10 +259,7 @@ final class Sender {
 			return 'needs_review';
 		}
 
-		$data                   = $this->build_data( $reminder, $contact, $check['sendable'], Links::CHANNEL_FOLLOWUP );
-		$data['coupon_code']    = $coupon->get_code();
-		$data['coupon_amount']  = Coupons::label( $coupon );
-		$data['coupon_expires'] = $coupon->get_date_expires() ? wp_date( get_option( 'date_format' ), $coupon->get_date_expires()->getTimestamp() ) : '';
+		$data = array_merge( $this->build_data( $reminder, $contact, $check['sendable'], Links::CHANNEL_FOLLOWUP ), self::coupon_data( $coupon ) );
 
 		try {
 			$sent = $email->trigger( $data );
@@ -391,6 +390,21 @@ final class Sender {
 	private function email( $key = 'AlmostOut_Reminder_Email' ) {
 		$emails = WC()->mailer()->get_emails();
 		return isset( $emails[ $key ] ) ? $emails[ $key ] : null;
+	}
+
+	/**
+	 * Coupon details passed to the email.
+	 *
+	 * @param \WC_Coupon $coupon Coupon.
+	 * @return array
+	 */
+	private static function coupon_data( $coupon ) {
+		$expires = $coupon->get_date_expires();
+		return array(
+			'coupon_code'    => strtoupper( $coupon->get_code() ), // As in the admin; WooCommerce accepts either case.
+			'coupon_amount'  => Coupons::label( $coupon ),
+			'coupon_expires' => $expires ? wp_date( get_option( 'date_format' ), $expires->getTimestamp() ) : '',
+		);
 	}
 
 	/**

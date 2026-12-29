@@ -31,6 +31,8 @@ final class Settings {
 		'cost_per_whatsapp' => 1.0E+12,
 	);
 
+	const DEFAULT_COUPON_PREFIX = 'ALMOSTOUT';
+
 	/**
 	 * Default values. The figures behind the savings estimate have no default on purpose: they are
 	 * null until the owner sets them.
@@ -47,6 +49,7 @@ final class Settings {
 			'optout_text'              => self::default_optout_text(),
 			'followup_enabled'         => false,
 			'followup_days_after'      => 5,
+			'coupon_prefix'            => self::DEFAULT_COUPON_PREFIX,
 			'coupon_type'              => 'percent',
 			'coupon_amount'            => 10,
 			'coupon_expiry_days'       => 7,
@@ -150,6 +153,22 @@ final class Settings {
 	}
 
 	/**
+	 * Read the start of the coupon codes: letters A to Z, digits and hyphens, 20 at most.
+	 * Spaces become hyphens and blank means the default.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string|null Null if it cannot be used.
+	 */
+	public static function coupon_prefix( $value ) {
+		$value = is_scalar( $value ) ? trim( (string) $value ) : '';
+		if ( '' === $value ) {
+			return self::DEFAULT_COUPON_PREFIX;
+		}
+		$value = strtoupper( trim( preg_replace( '/[\s-]+/', '-', $value ), '-' ) );
+		return 1 === preg_match( '/^[A-Z0-9-]{1,20}$/D', $value ) ? $value : null;
+	}
+
+	/**
 	 * Sanitise a full settings array. Unknown keys are dropped.
 	 *
 	 * @param mixed $input Raw input.
@@ -187,6 +206,9 @@ final class Settings {
 
 		$message                 = isset( $input['whatsapp_message'] ) ? sanitize_textarea_field( $input['whatsapp_message'] ) : '';
 		$out['whatsapp_message'] = '' !== trim( $message ) ? $message : self::default_whatsapp_message();
+
+		$prefix               = self::coupon_prefix( isset( $input['coupon_prefix'] ) ? $input['coupon_prefix'] : '' );
+		$out['coupon_prefix'] = null === $prefix ? self::DEFAULT_COUPON_PREFIX : $prefix;
 
 		$out['coupon_type'] = ( isset( $input['coupon_type'] ) && 'fixed_cart' === $input['coupon_type'] ) ? 'fixed_cart' : 'percent';
 		$amount             = $money( 'coupon_amount' );

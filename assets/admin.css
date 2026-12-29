@@ -363,11 +363,13 @@
 .almostout-wrap .ao-option .almostout-muted { display: block; }
 .almostout-settings input[type="number"],
 .almostout-settings input[type="email"],
+.almostout-settings input[type="text"],
 .almostout-settings select,
 .almostout-settings textarea { box-sizing: border-box; min-height: 36px; margin: 0; padding: 7px 12px; border: 1px solid var(--ao-input-border); border-radius: var(--ao-radius); color: var(--ao-ink); font-size: 14px; line-height: 20px; }
 .almostout-settings select { width: 100%; max-width: none; padding-right: 32px; }
 .almostout-settings textarea { field-sizing: content; }
 .almostout-settings textarea,
+.almostout-settings input[type="text"],
 .almostout-settings input[type="email"] { width: 100%; max-width: none; }
 .almostout-settings input:not(.ao-switch):focus,
 .almostout-settings select:focus,
@@ -463,6 +465,7 @@
 	.wrap.almostout-settings .select2-container .select2-selection--multiple .select2-search__field { height: 40px; }
 	.almostout-settings input[type="number"],
 	.almostout-settings input[type="email"],
+	.almostout-settings input[type="text"],
 	.almostout-settings select,
 	.almostout-settings textarea { min-height: 44px; font-size: 16px; }
 	.wrap.almostout-wrap .button,

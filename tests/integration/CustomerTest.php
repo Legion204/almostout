@@ -18,6 +18,8 @@ use AlmostOut\Repository\Contacts;
 use AlmostOut\Repository\CustomerOrders;
 use AlmostOut\Repository\Links;
 use AlmostOut\Repository\Reminders;
+use AlmostOut\Sender;
+use AlmostOut\Settings;
 use AlmostOut\Tests\TestCase;
 
 /**
@@ -205,6 +207,67 @@ class CustomerTest extends TestCase {
 		$fresh = Coupons::for_reminder( ( new Reminders() )->find( $id ), $contact );
 		$this->assertNotSame( $coupon->get_id(), $fresh->get_id() );
 		$this->assertTrue( Coupons::is_usable( $fresh ) );
+	}
+
+	/**
+	 * Send one customer's first reminder, with or without a personal coupon.
+	 *
+	 * @param string $email  Customer email.
+	 * @param string $coupon none|valid|expired.
+	 * @param bool   $manual Sent with "Send email now" instead of automatically.
+	 * @return array{0:string,1:string} Decoded email body and coupon code.
+	 */
+	private function reminder_with_coupon( $email, $coupon, $manual ) {
+		$this->process( $this->make_order( array( 'email' => $email, 'phone' => '', 'items' => array( array( $this->p['ghee'], 1 ) ), 'completed_days' => 25 ) ) );
+		$id   = (int) $this->reminders_for( $email )[0]->id;
+		$code = '';
+		if ( 'none' !== $coupon ) {
+			$made = CustomerCoupon::create( $this->contact( $email )->id, self::TERMS );
+			$code = $made->get_code();
+			if ( 'expired' === $coupon ) {
+				$made->set_date_expires( time() - HOUR_IN_SECONDS );
+				$made->save();
+			}
+		}
+		WC()->mailer()->get_emails()['AlmostOut_Reminder_Email']->enabled = 'yes';
+		reset_phpmailer_instance();
+		$sender = new Sender();
+		$this->assertSame( 'sent', $manual ? $sender->send_now( $id ) : $sender->send_reminder( $id ) );
+		$mails = $this->sent_mails( 'running low' );
+		$this->assertCount( 1, $mails );
+		return array( quoted_printable_decode( $mails[0]['body'] ), $code );
+	}
+
+	public function test_first_reminder_shows_the_personal_coupon() {
+		foreach ( array( 'by-hand@example.com' => true, 'automatic@example.com' => false ) as $email => $manual ) {
+			list( $body, $code ) = $this->reminder_with_coupon( $email, 'valid', $manual );
+			$this->assertStringContainsString( strtoupper( $code ), $body, $email );
+			$this->assertStringContainsString( '15% off your refill', $body, $email );
+		}
+	}
+
+	public function test_first_reminder_has_no_coupon_without_a_working_personal_one() {
+		list( $body ) = $this->reminder_with_coupon( 'none@example.com', 'none', true );
+		$this->assertStringNotContainsString( 'off your refill', $body );
+		$this->assertSame( array(), Coupons::of_contact( $this->contact( 'none@example.com' )->id ) ); // None is made either.
+
+		list( $body, $code ) = $this->reminder_with_coupon( 'expired@example.com', 'expired', true );
+		$this->assertStringNotContainsString( strtoupper( $code ), strtoupper( $body ) );
+		$this->assertStringNotContainsString( 'off your refill', $body );
+	}
+
+	public function test_codes_start_with_the_chosen_word_and_deleted_ones_are_still_recognised() {
+		Settings::update( array( 'coupon_prefix' => 'ghee' ) );
+		list( $body, $code ) = $this->reminder_with_coupon( 'prefix@example.com', 'valid', true );
+		$this->assertMatchesRegularExpression( '/^ghee-[a-hj-np-z2-9]{8}$/', $code );
+		$this->assertStringContainsString( strtoupper( $code ), $body );
+
+		// Renamed since, and the coupon is gone.
+		Settings::update( array( 'coupon_prefix' => 'HONEY' ) );
+		( new \WC_Coupon( $code ) )->delete( true );
+		$this->assertTrue( Coupons::is_ours( $code ) );
+		$this->assertTrue( Coupons::is_ours( 'almostout-abcdefgh' ) );
+		$this->assertFalse( Coupons::is_ours( 'other-abcdefgh' ) );
 	}
 
 	public function test_coupon_terms_are_checked() {

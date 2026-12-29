@@ -67,6 +67,11 @@ final class SettingsPage {
 		if ( ! isset( $input['coupon_excluded_products'] ) ) {
 			$input['coupon_excluded_products'] = array();
 		}
+		// So does a coupon prefix that cannot be used.
+		if ( null === Settings::coupon_prefix( isset( $input['coupon_prefix'] ) ? $input['coupon_prefix'] : '' ) ) {
+			$input['coupon_prefix'] = Settings::get( 'coupon_prefix' );
+			add_settings_error( Settings::OPTION, 'almostout_coupon_prefix', __( 'The start of the coupon code can only have letters A to Z, numbers and hyphens, 20 at most, so it was not changed. Your other settings were saved.', 'almostout' ) );
+		}
 		// An invalid figure keeps the saved one and says so, instead of becoming another number.
 		foreach ( self::savings_labels() as $key => $label ) {
 			$raw = isset( $input[ $key ] ) ? $input[ $key ] : '';
@@ -287,10 +292,16 @@ final class SettingsPage {
 		if ( get_option( \AlmostOut\Emails\ReminderEmail::HEADER_DROPPED_OPTION ) ) {
 			echo Ui::notice( 'info', __( 'Your site sends email with PHP mail(), which cannot carry the one-click unsubscribe headers that Gmail and other mail apps use, so AlmostOut leaves them out. Every reminder still contains a working unsubscribe link. To add the headers, send email through SMTP (for example with an SMTP plugin).', 'almostout' ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in notice().
 		}
-		// Only the savings figures can be refused. Their section must then be the one on show.
-		$refused = array_intersect( wp_list_pluck( $messages, 'code' ), preg_filter( '/^/', 'almostout_', array_keys( self::savings_labels() ) ) );
+		// Only the coupon prefix and the savings figures can be refused. Their section must then be the one on show.
+		$codes = wp_list_pluck( $messages, 'code' );
+		$show  = '';
+		if ( in_array( 'almostout_coupon_prefix', $codes, true ) ) {
+			$show = 'almostout-followup';
+		} elseif ( array_intersect( $codes, preg_filter( '/^/', 'almostout_', array_keys( self::savings_labels() ) ) ) ) {
+			$show = 'almostout-savings';
+		}
 		?>
-			<form method="post" action="options.php" id="<?php echo esc_attr( self::FORM_ID ); ?>"<?php echo $refused ? ' data-almostout-show="almostout-savings"' : ''; ?>>
+			<form method="post" action="options.php" id="<?php echo esc_attr( self::FORM_ID ); ?>"<?php echo $show ? ' data-almostout-show="' . esc_attr( $show ) . '"' : ''; ?>>
 				<?php
 				settings_fields( self::GROUP );
 				$this->render_schedule( $s );
@@ -368,6 +379,11 @@ final class SettingsPage {
 		$unit = __( 'days', 'almostout' );
 		$this->open_section( 'almostout-followup', __( 'Follow-up coupon', 'almostout' ), __( 'One follow-up email with a single-use coupon, locked to the customer\'s email, if they still have not reordered.', 'almostout' ) );
 		$this->switch_row( $s, 'followup_enabled', __( 'Enable coupon', 'almostout' ) );
+		// Outside the dimmed fields: coupons made on a customer's page use it too.
+		$this->open_row( __( 'Coupon code starts with', 'almostout' ), 'almostout-coupon_prefix' );
+		echo '<input type="text" id="almostout-coupon_prefix" name="' . esc_attr( $this->name( 'coupon_prefix' ) ) . '" value="' . esc_attr( (string) $s['coupon_prefix'] ) . '" maxlength="20" autocomplete="off" spellcheck="false" aria-describedby="almostout-coupon_prefix-help">';
+		/* translators: %s: example coupon code */
+		$this->close_row( sprintf( __( 'For example %s. The last 8 characters are random and different for every coupon, so nobody can guess a code. Also used for coupons you create on a customer\'s page. Coupons already made keep their code.', 'almostout' ), $s['coupon_prefix'] . '-7KQ2M9XP' ), 'almostout-coupon_prefix-help' );
 		echo '<div id="almostout-coupon-fields"' . ( empty( $s['followup_enabled'] ) ? ' class="is-off"' : '' ) . '>';
 		$this->open_row( __( 'Discount type', 'almostout' ), 'almostout-coupon_type' );
 		?>

@@ -138,7 +138,7 @@ class FollowupTest extends TestCase {
 
 		$mail = $this->sent_mails()[0];
 		$this->assertStringContainsString( 'Rahim, 10% off your Pure Ghee and Honey refill', $mail['subject'] );
-		$this->assertStringContainsString( $coupon->get_code(), $mail['body'] );
+		$this->assertStringContainsString( strtoupper( $coupon->get_code() ), $mail['body'] );
 		$this->assertMatchesRegularExpression( '/almostout_reorder=[A-Za-z0-9_-]{43}/', $mail['body'] );
 		$this->assertSame( 'sent', ( new Reminders() )->find( $id )->followup_state );
 		$this->assertSame( 1, Events::count( Events::FOLLOWUP_SENT, $id ) );

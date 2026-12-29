@@ -160,7 +160,7 @@ final class CustomerCoupon {
 							? __( 'Works once, only with this customer\'s email.', 'almostout' )
 							: __( 'Works once. This customer has no email, so anyone with the code can use it.', 'almostout' )
 					);
-					echo ' ' . esc_html__( 'The discount is applied when they open a reorder link from an open reminder. Creating it does not send anything.', 'almostout' );
+					echo ' ' . esc_html__( 'The code is shown in emails sent after this for reminders that are open now, and their reorder links apply the discount. Creating it does not send anything.', 'almostout' );
 					?>
 				</p>
 				<button type="submit" class="button button-primary ao-wide"><?php esc_html_e( 'Create coupon', 'almostout' ); ?></button>

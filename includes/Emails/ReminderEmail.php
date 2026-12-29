@@ -271,7 +271,7 @@ class ReminderEmail extends \WC_Email {
 				),
 				'reorder_url'     => home_url( '/' ),
 				'unsubscribe_url' => home_url( '/' ),
-				'coupon_code'     => 'ALMOSTOUT-SAMPLE',
+				'coupon_code'     => \AlmostOut\Settings::get( 'coupon_prefix' ) . '-SAMPLE',
 				'coupon_expires'  => wp_date( get_option( 'date_format' ), time() + WEEK_IN_SECONDS ),
 				'coupon_amount'   => '10%',
 			)

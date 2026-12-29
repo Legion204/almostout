@@ -21,6 +21,9 @@ final class Coupons {
 	const META_CONTACT  = '_almostout_contact_id';
 	const META_MANUAL   = '_almostout_manual';
 
+	/** Option: code prefixes used so far besides the default, to recognise deleted coupons. */
+	const PREFIXES_OPTION = 'almostout_coupon_prefixes';
+
 	/**
 	 * Get the cycle's coupon, creating it once. Caller must hold the follow-up claim.
 	 * A coupon the store owner made for this customer is used if it still works.
@@ -56,8 +59,24 @@ final class Coupons {
 	}
 
 	/**
+	 * The coupon the store owner made by hand for this reminder's customer, if it still works.
+	 * Never creates one.
+	 *
+	 * @param object $reminder Reminder row.
+	 * @return \WC_Coupon|null
+	 */
+	public static function personal_for( $reminder ) {
+		if ( empty( $reminder->coupon_id ) ) {
+			return null;
+		}
+		$coupon = new \WC_Coupon( (int) $reminder->coupon_id );
+		return self::is_usable( $coupon ) && $coupon->get_meta( self::META_MANUAL, true ) ? $coupon : null;
+	}
+
+	/**
 	 * Create a coupon by hand for one customer and attach it to their open reminders, so
-	 * reorder links apply it and a later follow-up email offers it instead of a second one.
+	 * reorder links apply it, the reminder email shows it, and a later follow-up email offers
+	 * it instead of a second one.
 	 *
 	 * @param object $contact Contact row.
 	 * @param array  $terms   coupon_type, coupon_amount, coupon_expiry_days, coupon_min_spend.
@@ -156,19 +175,35 @@ final class Coupons {
 	}
 
 	/**
-	 * Unique, hard-to-guess code like ALMOSTOUT-7KQ2M9XP.
+	 * Unique, hard-to-guess code like ALMOSTOUT-7KQ2M9XP. The owner chooses the part before
+	 * the last hyphen in Settings; the 8 random characters are always added.
 	 *
 	 * @return string
 	 */
 	public static function unique_code() {
+		$prefix = (string) Settings::get( 'coupon_prefix' );
+		$used   = self::used_prefixes();
+		if ( ! in_array( $prefix, $used, true ) ) {
+			$used[] = $prefix;
+			update_option( self::PREFIXES_OPTION, $used, false );
+		}
 		$alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 		do {
-			$code = 'ALMOSTOUT-';
+			$code = $prefix . '-';
 			for ( $i = 0; $i < 8; $i++ ) {
 				$code .= $alphabet[ random_int( 0, strlen( $alphabet ) - 1 ) ];
 			}
 		} while ( wc_get_coupon_id_by_code( $code ) );
 		return $code;
+	}
+
+	/**
+	 * Every prefix coupon codes have started with, the default included.
+	 *
+	 * @return string[]
+	 */
+	private static function used_prefixes() {
+		return array_values( array_unique( array_merge( array( Settings::DEFAULT_COUPON_PREFIX ), (array) get_option( self::PREFIXES_OPTION, array() ) ) ) );
 	}
 
 	/**
@@ -194,7 +229,8 @@ final class Coupons {
 	public static function is_ours( $code ) {
 		$coupon = new \WC_Coupon( (string) $code );
 		if ( ! $coupon->get_id() ) {
-			return 1 === preg_match( '/^almostout-[a-hj-np-z2-9]{8}$/i', (string) $code );
+			$prefixes = implode( '|', array_map( 'preg_quote', self::used_prefixes() ) );
+			return 1 === preg_match( '/^(?:' . $prefixes . ')-[a-hj-np-z2-9]{8}$/i', (string) $code );
 		}
 		foreach ( array( self::META_REMINDER, self::META_CONTACT, self::META_MANUAL ) as $key ) {
 			if ( $coupon->get_meta( $key, true ) ) {
